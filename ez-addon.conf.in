@@ -1,0 +1,9 @@
+[Addon]
+Name=Ez75Table
+Name[zh_TW]=輕鬆2006原味版
+Category=InputMethod
+Version=@PROJECT_VERSION@
+Library=ez75table
+Type=SharedLibrary
+OnDemand=True
+Configurable=False
