@@ -298,10 +298,8 @@ void EzState::keyEvent(KeyEvent &event) {
         if (mode_ == EzMode::CODING && !code_.empty()) {
             auto len = utf8::lengthValidated(code_);
             if (len > 0 && len != utf8::INVALID_LENGTH) {
-                auto it = code_.begin();
-                uint32_t dummy;
-                utf8::getNextChar(it, code_.end(), &dummy);
-                code_.erase(code_.begin(), it);
+                auto byteLen = utf8::ncharByteLength(code_.begin(), len - 1);
+                code_.erase(byteLen);
             }
             if (code_.empty()) {
                 mode_ = EzMode::IDLE;
