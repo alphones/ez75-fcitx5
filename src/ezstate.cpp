@@ -284,38 +284,6 @@ void EzState::keyEvent(KeyEvent &event) {
         // IDLE: let Space pass through
     }
 
-    // PageDown: next page
-    if (event.key().check(FcitxKey_Page_Down)) {
-        if (mode_ == EzMode::SHOWING) {
-            auto cl = ic_->inputPanel().candidateList();
-            if (cl) {
-                auto *pageable = cl->toPageable();
-                if (pageable && pageable->hasNext()) {
-                    pageable->next();
-                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
-                }
-            }
-            event.filterAndAccept();
-            return;
-        }
-    }
-
-    // PageUp: previous page
-    if (event.key().check(FcitxKey_Page_Up)) {
-        if (mode_ == EzMode::CODING || mode_ == EzMode::SHOWING) {
-            auto cl = ic_->inputPanel().candidateList();
-            if (cl) {
-                auto *pageable = cl->toPageable();
-                if (pageable && pageable->hasPrev()) {
-                    pageable->prev();
-                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
-                }
-            }
-            event.filterAndAccept();
-            return;
-        }
-    }
-
     // Escape
     if (event.key().check(FcitxKey_Escape)) {
         if (mode_ != EzMode::IDLE) {
