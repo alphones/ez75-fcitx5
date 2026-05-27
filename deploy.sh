@@ -54,9 +54,13 @@ if command -v gtk-update-icon-cache &>/dev/null; then
 fi
 
 echo "Installed. Restarting fcitx5..."
-fcitx5-remote -e 2>/dev/null || pkill fcitx5 2>/dev/null || true
-sleep 1
-fcitx5 -d 2>/dev/null || nohup fcitx5 >/dev/null 2>&1 &
+if [ -n "$SUDO_USER" ]; then
+    su "$SUDO_USER" -c "fcitx5-remote -e 2>/dev/null; sleep 1; DISPLAY=\":0\" fcitx5 -d 2>/dev/null" || true
+else
+    fcitx5-remote -e 2>/dev/null || pkill fcitx5 2>/dev/null || true
+    sleep 1
+    fcitx5 -d 2>/dev/null || nohup fcitx5 >/dev/null 2>&1 &
+fi
 
 echo ""
 echo "Done! Open fcitx5 config -> add '輕鬆2006原味版'"

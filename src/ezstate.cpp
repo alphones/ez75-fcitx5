@@ -7,6 +7,7 @@
 #include <libime/table/tablebaseddictionary.h>
 #include <libime/table/tableoptions.h>
 #include <vector>
+#include <algorithm>
 
 namespace fcitx {
 
@@ -163,11 +164,17 @@ void EzState::showCandidates() {
         return;
     }
 
-    std::vector<std::pair<std::string, std::string>> matches;
+    struct Match {
+        std::string code;
+        std::string word;
+        uint32_t index;
+        libime::PhraseFlag flag;
+    };
+    std::vector<Match> matches;
     dict->matchWords(code_, libime::TableMatchMode::Exact,
         [&matches](std::string_view code, std::string_view word,
                    uint32_t index, libime::PhraseFlag flag) {
-            matches.emplace_back(code, word);
+            matches.push_back({std::string(code), std::string(word), index, flag});
             return true;
         });
 
@@ -175,15 +182,30 @@ void EzState::showCandidates() {
         return;
     }
 
+    std::stable_sort(matches.begin(), matches.end(),
+        [](const Match &a, const Match &b) {
+            auto priority = [](libime::PhraseFlag f) {
+                switch (f) {
+                case libime::PhraseFlag::User: return 0;
+                case libime::PhraseFlag::Auto: return 1;
+                default: return 2;
+                }
+            };
+            int pa = priority(a.flag);
+            int pb = priority(b.flag);
+            if (pa != pb) return pa < pb;
+            return a.index < b.index;
+        });
+
     auto candidateList = std::make_unique<CommonCandidateList>();
-    for (size_t i = 0; i < matches.size(); i++) {
+    for (const auto &m : matches) {
         Text text;
-        text.append(matches[i].second);
-        if (matches[i].first != code_) {
+        text.append(m.word);
+        if (m.code != code_) {
             text.append(" ");
-            text.append(matches[i].first);
+            text.append(m.code);
         }
-        candidateList->append<EzCandidateWord>(text, matches[i].second);
+        candidateList->append<EzCandidateWord>(text, m.word);
     }
 
     candidateList->setSelectionKey(selectionKeys);
