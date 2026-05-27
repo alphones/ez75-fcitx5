@@ -37,4 +37,4 @@ sudo ./deploy.sh
 
 ## License
 
-Proprietary
+GNU General Public License v3.0
