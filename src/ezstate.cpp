@@ -273,8 +273,12 @@ void EzState::keyEvent(KeyEvent &event) {
             auto cl = ic_->inputPanel().candidateList();
             if (cl) {
                 auto *pageable = cl->toPageable();
-                if (pageable && pageable->hasNext()) {
-                    pageable->next();
+                if (pageable) {
+                    if (pageable->hasNext()) {
+                        pageable->next();
+                    } else {
+                        pageable->setPage(0);
+                    }
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
                 }
             }
