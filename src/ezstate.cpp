@@ -237,6 +237,10 @@ void EzState::commitBuffer() {
 
 void EzState::keyEvent(KeyEvent &event) {
     auto chr = Key::keySymToUnicode(event.key().sym());
+    // Normalize typographic apostrophe variants to ASCII apostrophe
+    if (chr == 0x02BC || chr == 0x2019 || chr == 0x2018) {
+        chr = 0x0027;
+    }
 
     // Alt+number: select candidate in SHOWING mode
     if (mode_ == EzMode::SHOWING &&
