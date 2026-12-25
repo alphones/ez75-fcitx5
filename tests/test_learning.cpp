@@ -237,6 +237,66 @@ void testLegacyPhase1FormatAndCorruptLines() {
     fs::remove(tmpFile);
 }
 
+void testDuplicateCandidateDeduplication() {
+    EzLearningStore store;
+    // Matches screenshot scenario: U\tmy\t下, U\tmy\t示, U\tmy\t不
+    store.recordSelection("my", "不"); // seq=1, count=1
+    store.recordSelection("my", "示"); // seq=2, count=1
+    store.recordSelection("my", "下"); // seq=3, count=1
+
+    auto makeDupItems = []() {
+        return std::vector<CandidateRankItem>{
+            {"my", "下", 10, 1}, // legacy user.dict Auto
+            {"my", "下", 0, 2},  // main.dict None
+            {"my", "不", 1, 2},
+            {"my", "玉", 2, 2},
+            {"my", "示", 4, 2},
+            {"my", "戊", 99, 2},
+            {"my", "戊", 50, 0}, // User flag
+            {"my", "甲", 30, 2},
+            {"my", "甲", 15, 2}, // better dictIndex
+        };
+    };
+
+    auto assertUnique = [](const std::vector<CandidateRankItem> &list) {
+        std::unordered_set<std::string> seen;
+        for (const auto &it : list) {
+            assert(seen.insert(it.word).second);
+        }
+    };
+
+    // MRU: User(戊) -> learned MRU(下, 示, 不) -> main(玉, 甲)
+    auto mru = makeDupItems();
+    store.sortCandidates("my", mru, LearningOrder::MRU);
+    assertUnique(mru);
+    assert(mru.size() == 6);
+    assert(mru[0].word == "戊");
+    assert(mru[1].word == "下");
+    assert(mru[2].word == "示");
+    assert(mru[3].word == "不");
+
+    // Off: keeps best flagPriority (User 戊, Auto 下) and best dictIndex (甲=15 over 30)
+    auto off = makeDupItems();
+    store.sortCandidates("my", off, LearningOrder::Off);
+    assertUnique(off);
+    assert(off.size() == 6);
+    assert(off[0].word == "戊" && off[0].flagPriority == 0);
+    assert(off[1].word == "下" && off[1].flagPriority == 1 && off[1].dictIndex == 0);
+    assert(off[2].word == "不");
+    assert(off[3].word == "玉");
+    assert(off[4].word == "示");
+    assert(off[5].word == "甲" && off[5].dictIndex == 15);
+
+    // Bigram context + Frequency still deduplicates
+    store.recordContext("時", "下");
+    auto ctx = makeDupItems();
+    store.sortCandidates("my", ctx, LearningOrder::Frequency, "時", true);
+    assertUnique(ctx);
+    assert(ctx.size() == 6);
+    assert(ctx[0].word == "戊");
+    assert(ctx[1].word == "下");
+}
+
 } // namespace
 
 int main() {
@@ -246,6 +306,7 @@ int main() {
     testAutoPhraseObservation();
     testFlushThresholdAndFullPersistence();
     testLegacyPhase1FormatAndCorruptLines();
+    testDuplicateCandidateDeduplication();
     std::cout << "All ez75 Phase 2 learning unit tests passed.\n";
     return 0;
 }

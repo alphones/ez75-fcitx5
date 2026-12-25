@@ -396,6 +396,31 @@ void EzLearningStore::sortCandidates(const std::string &code,
                                      LearningOrder order,
                                      const std::string &prevWord,
                                      bool useContext) const {
+    // Deduplicate candidate words (e.g. legacy user.dict + main.dict both returning the same word)
+    std::vector<CandidateRankItem> deduped;
+    deduped.reserve(items.size());
+    std::unordered_map<std::string, size_t> seenWordIndex;
+    seenWordIndex.reserve(items.size());
+    for (auto &it : items) {
+        auto found = seenWordIndex.find(it.word);
+        if (found == seenWordIndex.end()) {
+            seenWordIndex.emplace(it.word, deduped.size());
+            deduped.push_back(std::move(it));
+        } else {
+            auto &existing = deduped[found->second];
+            if (it.flagPriority < existing.flagPriority) {
+                existing.flagPriority = it.flagPriority;
+            }
+            if (it.dictIndex < existing.dictIndex) {
+                existing.dictIndex = it.dictIndex;
+            }
+            if (!code.empty() && it.code == code && existing.code != code) {
+                existing.code = std::move(it.code);
+            }
+        }
+    }
+    items = std::move(deduped);
+
     if (order == LearningOrder::Off) {
         std::stable_sort(items.begin(), items.end(),
                          [](const CandidateRankItem &a,
