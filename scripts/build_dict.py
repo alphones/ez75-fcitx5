@@ -16,9 +16,9 @@ SOURCE_GZ = ROOT / "ez75-merged.txt.gz"
 EXTRA_TXT = ROOT / "ez75-modern-extra.txt"
 OUTPUT_DICT = ROOT / "ez75-ov-ori.main.dict"
 
-# Keep KeyCode strictly aligned with current ez75-ov-ori.main.dict
-# until KeyCode/fcitx5 conflict decisions are finalized.
-KEYCODE = r"!$&'()*+,-./0123456789:;<=>?@[\]^_`abcdefghijklmnopqrstuvwxyz{}"
+# Include '~' for '～'; keep '%', '"', '|', and uppercase A-Z excluded
+# from compiled KeyCode to avoid changing Shift/symbol input behavior.
+KEYCODE = r"!$&'()*+,-./0123456789:;<=>?@[\]^_`abcdefghijklmnopqrstuvwxyz{}~"
 KEYCODE_SET = set(KEYCODE)
 MAX_LENGTH = 6
 

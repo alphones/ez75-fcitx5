@@ -127,6 +127,7 @@ const char *radicalForCode(char c) {
     case '&':  return "＆";
     case '_':  return "＿";
     case '"':  return "”";
+    case '~':  return "～";
     default:   return nullptr;
     }
 }
@@ -254,6 +255,13 @@ void EzState::keyEvent(KeyEvent &event) {
             event.filterAndAccept();
             return;
         }
+    }
+
+    // Ignore shortcuts with Ctrl, Alt, Super, Hyper, or Meta modifiers
+    if (event.key().states().testAny(KeyStates{
+            KeyState::Ctrl, KeyState::Alt, KeyState::Super,
+            KeyState::Super2, KeyState::Hyper, KeyState::Meta})) {
+        return;
     }
 
     // Handle valid input characters (radical keys)
