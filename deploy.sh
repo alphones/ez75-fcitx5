@@ -31,7 +31,7 @@ mkdir -p "$BACKUP"
 [ -f $PKGDATADIR/inputmethod/ez75.conf ] && mv $PKGDATADIR/inputmethod/ez75.conf $BACKUP/
 [ -f $TABLEDIR/ez75-ov-ori.main.dict ] && mv $TABLEDIR/ez75-ov-ori.main.dict $BACKUP/
 
-mkdir -p $TABLEDIR
+mkdir -p "$PKGDATADIR/addon" "$PKGDATADIR/inputmethod" "$TABLEDIR"
 
 cp "$DIR/ez75table.so" $LIBDIR/
 cp "$DIR/ez75table.conf" $PKGDATADIR/addon/
