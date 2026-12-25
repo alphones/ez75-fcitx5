@@ -2,6 +2,7 @@
 #include "ezstate.h"
 #include <fcitx-utils/stringutils.h>
 #include <fcitx-utils/utf8.h>
+#include <fcitx-utils/standardpath.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
@@ -17,6 +18,14 @@ EzEngine::EzEngine(Instance *instance)
     auto dictPath = stringutils::joinPath(
         FCITX_INSTALL_PKGDATADIR, "table", "ez75-ov-ori.main.dict");
     loadDictionary(dictPath);
+
+    userDictPath_ = stringutils::joinPath(
+        StandardPath::global().userDirectory(StandardPath::Type::PkgData),
+        "table", "ez75-ov-ori.user.dict");
+    try {
+        dict_.loadUser(userDictPath_.c_str());
+    } catch (const std::exception &) {
+    }
 }
 
 bool EzEngine::loadDictionary(const std::string &path) {
@@ -33,6 +42,14 @@ bool EzEngine::loadDictionary(const std::string &path) {
     }
 
     return true;
+}
+
+void EzEngine::learnWord(const std::string &code, const std::string &word) {
+    dict_.insert(code, word, libime::PhraseFlag::Auto);
+    try {
+        dict_.saveUser(userDictPath_.c_str());
+    } catch (const std::exception &) {
+    }
 }
 
 void EzEngine::keyEvent(const InputMethodEntry &entry, KeyEvent &keyEvent) {

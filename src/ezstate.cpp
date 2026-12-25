@@ -224,7 +224,10 @@ void EzState::selectCandidate(int idx) {
         return;
     }
 
-    cl->candidate(idx).select(ic_);
+    auto &candidate = cl->candidate(idx);
+    engine_->learnWord(code_,
+        static_cast<const EzCandidateWord *>(&candidate)->commitWord());
+    candidate.select(ic_);
     reset();
 }
 
@@ -358,7 +361,10 @@ void EzState::keyEvent(KeyEvent &event) {
         if (mode_ == EzMode::SHOWING) {
             auto cl = ic_->inputPanel().candidateList();
             if (cl && cl->size() > 0) {
-                cl->candidate(0).select(ic_);
+                auto &candidate = cl->candidate(0);
+                engine_->learnWord(code_,
+                    static_cast<const EzCandidateWord *>(&candidate)->commitWord());
+                candidate.select(ic_);
                 reset();
             }
             event.filterAndAccept();

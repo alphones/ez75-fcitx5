@@ -28,6 +28,7 @@ public:
     Instance *instance() { return instance_; }
     const libime::TableBasedDictionary *dictionary() const { return &dict_; }
     FactoryFor<EzState> &factory() { return factory_; }
+    void learnWord(const std::string &code, const std::string &word);
 
 private:
     bool loadDictionary(const std::string &path);
@@ -36,6 +37,7 @@ private:
     libime::TableBasedDictionary dict_;
     std::unordered_set<uint32_t> keycodeChars_;
     FactoryFor<EzState> factory_;
+    std::string userDictPath_;
 };
 
 class EzEngineFactory : public AddonFactory {

@@ -27,6 +27,8 @@ public:
         inputContext->commitString(commit_);
     }
 
+    const std::string &commitWord() const { return commit_; }
+
 private:
     std::string commit_;
 };
