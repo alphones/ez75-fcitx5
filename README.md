@@ -1,6 +1,10 @@
 # 輕鬆2017詞音加強版 — fcitx5 輸入法模組
 
-基於 fcitx5-table 架構的輕鬆輸入法，提供「輕鬆2017詞音加強版」輸入法，支援動態學詞（使用者詞庫自動儲存於 `~/.local/share/fcitx5/table/ez75-ov-ori.user.dict`）與 `tw(indigenous)` 鍵盤配置撇號正規化。
+基於 fcitx5-table 架構的輕鬆輸入法，提供「輕鬆2017詞音加強版」輸入法，支援：
+- 動態學詞排序（MRU 最近優先／詞頻優先／關閉），資料批次原子寫入 `~/.local/share/fcitx5/table/ez75-learning.tsv`（相容既有 `ez75-ov-ori.user.dict`），鍵盤與滑鼠選字同步觸發學習
+- 可組態設定面板（`fcitx5-configtool` 內可調整每頁候選字數、頂字上屏、動態學詞模式、即時候選預覽、無符合提示）
+- 選字狀態支援方向鍵／`Tab` 移動候選、`PageUp`／`PageDown`／`Space` 循環翻頁，與續打字根自動頂字上屏
+- `tw(indigenous)` 鍵盤配置撇號正規化與快捷鍵修飾鍵過濾
 
 ## 安裝
 
@@ -32,8 +36,12 @@ sudo ./deploy.sh
 │   └── build_dict.py       # 清理雜訊、自動產碼並編譯 main.dict
 ├── icons/                  # 輸入法圖示
 ├── src/                    # 原始碼 (C++)
-│   ├── ezengine.cpp/h
-│   └── ezstate.cpp/h
+│   ├── ezconfig.h          # fcitx5 設定定義
+│   ├── ezengine.cpp/h      # addon 引擎、設定與學詞存檔
+│   ├── ezlearning.cpp/h    # MRU/詞頻動態排序邏輯（純 C++）
+│   └── ezstate.cpp/h       # 輸入狀態機與候選導航
+├── tests/
+│   └── test_learning.cpp   # 動態學詞排序與存檔單元測試
 └── backup/                 # 安裝時自動備份舊檔案（不納入版本控制）
 ```
 
@@ -49,6 +57,7 @@ sudo apt install cmake libboost-dev libfcitx5core-dev libimecore-dev libimetable
 
 ```bash
 cmake -B build && cmake --build build
+ctest --test-dir build --output-on-failure
 cp build/ez75table.so .
 ```
 

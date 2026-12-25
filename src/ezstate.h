@@ -18,18 +18,16 @@ class EzEngine;
 
 class EzCandidateWord : public CandidateWord {
 public:
-    EzCandidateWord(Text text, std::string commit)
-        : commit_(std::move(commit)) {
-        setText(std::move(text));
-    }
+    EzCandidateWord(EzEngine *engine, std::string code, Text text,
+                    std::string commit);
 
-    void select(InputContext *inputContext) const override {
-        inputContext->commitString(commit_);
-    }
+    void select(InputContext *inputContext) const override;
 
     const std::string &commitWord() const { return commit_; }
 
 private:
+    EzEngine *engine_;
+    std::string code_;
     std::string commit_;
 };
 
@@ -44,8 +42,10 @@ public:
 
 private:
     void updatePreedit();
-    void showCandidates();
+    bool showCandidates();
     void selectCandidate(int idx);
+    void selectHighlightedCandidate();
+    void clearNoMatchHint();
     void commitBuffer();
     bool isInputCode(uint32_t c) const;
 

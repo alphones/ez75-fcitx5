@@ -37,6 +37,23 @@ const std::vector<Key> selectionKeys = {
 
 } // namespace
 
+EzCandidateWord::EzCandidateWord(EzEngine *engine, std::string code, Text text,
+                                 std::string commit)
+    : engine_(engine), code_(std::move(code)), commit_(std::move(commit)) {
+    setText(std::move(text));
+}
+
+void EzCandidateWord::select(InputContext *inputContext) const {
+    auto *engine = engine_;
+    std::string code = code_;
+    std::string commit = commit_;
+    engine->learnWord(code, commit);
+    inputContext->commitString(commit);
+    if (auto *state = inputContext->propertyFor(&engine->factory())) {
+        state->reset();
+    }
+}
+
 EzState::EzState(EzEngine *engine, InputContext *ic)
     : engine_(engine), ic_(ic) {}
 
@@ -151,6 +168,12 @@ void EzState::updatePreedit() {
         } else {
             inputPanel.setPreedit(preedit);
         }
+        if (*engine_->config().livePreview) {
+            if (!showCandidates()) {
+                inputPanel.setCandidateList(nullptr);
+                ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+            }
+        }
     } else {
         inputPanel.setPreedit(Text());
         inputPanel.setClientPreedit(Text());
@@ -158,44 +181,46 @@ void EzState::updatePreedit() {
     ic_->updatePreedit();
 }
 
-void EzState::showCandidates() {
+void EzState::clearNoMatchHint() {
+    auto &inputPanel = ic_->inputPanel();
+    if (!inputPanel.auxDown().empty()) {
+        inputPanel.setAuxDown(Text());
+        ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+    }
+}
+
+bool EzState::showCandidates() {
     auto *dict = engine_->dictionary();
     if (!dict || code_.empty()) {
-        return;
+        return false;
     }
 
-    struct Match {
-        std::string code;
-        std::string word;
-        uint32_t index;
-        libime::PhraseFlag flag;
-    };
-    std::vector<Match> matches;
+    std::vector<CandidateRankItem> matches;
     dict->matchWords(code_, libime::TableMatchMode::Exact,
         [&matches](std::string_view code, std::string_view word,
                    uint32_t index, libime::PhraseFlag flag) {
-            matches.push_back({std::string(code), std::string(word), index, flag});
+            int priority = 2;
+            switch (flag) {
+            case libime::PhraseFlag::User: priority = 0; break;
+            case libime::PhraseFlag::Auto: priority = 1; break;
+            default: priority = 2; break;
+            }
+            matches.push_back(
+                {std::string(code), std::string(word), index, priority});
             return true;
         });
 
     if (matches.empty()) {
-        return;
+        return false;
     }
 
-    std::stable_sort(matches.begin(), matches.end(),
-        [](const Match &a, const Match &b) {
-            auto priority = [](libime::PhraseFlag f) {
-                switch (f) {
-                case libime::PhraseFlag::User: return 0;
-                case libime::PhraseFlag::Auto: return 1;
-                default: return 2;
-                }
-            };
-            int pa = priority(a.flag);
-            int pb = priority(b.flag);
-            if (pa != pb) return pa < pb;
-            return a.index < b.index;
-        });
+    engine_->learningStore().sortCandidates(
+        code_, matches, engine_->learningOrder());
+
+    int pageSize = std::clamp(*engine_->config().pageSize, 3, 10);
+    std::vector<Key> pageKeys(
+        selectionKeys.begin(),
+        selectionKeys.begin() + std::min<size_t>(pageSize, selectionKeys.size()));
 
     auto candidateList = std::make_unique<CommonCandidateList>();
     for (const auto &m : matches) {
@@ -205,16 +230,20 @@ void EzState::showCandidates() {
             text.append(" ");
             text.append(m.code);
         }
-        candidateList->append<EzCandidateWord>(text, m.word);
+        candidateList->append<EzCandidateWord>(engine_, code_, text, m.word);
     }
 
-    candidateList->setSelectionKey(selectionKeys);
-    candidateList->setPageSize(10);
+    candidateList->setSelectionKey(pageKeys);
+    candidateList->setPageSize(pageSize);
+    candidateList->setCursorIncludeUnselected(false);
+    candidateList->setCursorKeepInSamePage(false);
     candidateList->setGlobalCursorIndex(0);
 
     auto &inputPanel = ic_->inputPanel();
+    inputPanel.setAuxDown(Text());
     inputPanel.setCandidateList(std::move(candidateList));
     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+    return true;
 }
 
 void EzState::selectCandidate(int idx) {
@@ -224,11 +253,19 @@ void EzState::selectCandidate(int idx) {
         return;
     }
 
-    auto &candidate = cl->candidate(idx);
-    engine_->learnWord(code_,
-        static_cast<const EzCandidateWord *>(&candidate)->commitWord());
-    candidate.select(ic_);
-    reset();
+    cl->candidate(idx).select(ic_);
+}
+
+void EzState::selectHighlightedCandidate() {
+    auto cl = ic_->inputPanel().candidateList();
+    if (!cl || cl->size() <= 0) {
+        return;
+    }
+    int idx = cl->cursorIndex();
+    if (idx < 0 || idx >= cl->size()) {
+        idx = 0;
+    }
+    cl->candidate(idx).select(ic_);
 }
 
 void EzState::commitBuffer() {
@@ -267,6 +304,7 @@ void EzState::keyEvent(KeyEvent &event) {
     // Handle valid input characters (radical keys)
     if (chr && isInputCode(chr)) {
         auto str = utf8::UCS4ToUTF8(chr);
+        clearNoMatchHint();
 
         if (mode_ == EzMode::IDLE || mode_ == EzMode::CODING) {
             code_ += str;
@@ -277,15 +315,21 @@ void EzState::keyEvent(KeyEvent &event) {
         }
 
         if (mode_ == EzMode::SHOWING) {
-            // Numbers in SHOWING mode select candidates
+            // Numbers within current page size select candidates in SHOWING mode
             int idx = digitFromSym(event.key().sym());
-            if (idx >= 0 && !event.key().hasModifier()) {
+            auto cl = ic_->inputPanel().candidateList();
+            if (idx >= 0 && cl && idx < cl->size() &&
+                !event.key().hasModifier()) {
                 selectCandidate(idx);
                 event.filterAndAccept();
                 return;
             }
-            // Other valid chars: commit buffer and start new code
-            commitBuffer();
+            // Other valid chars: commit highlighted candidate (or raw code) and start new code
+            if (*engine_->config().commitOnNextCode) {
+                selectHighlightedCandidate();
+            } else {
+                commitBuffer();
+            }
             code_ = str;
             mode_ = EzMode::CODING;
             updatePreedit();
@@ -294,14 +338,70 @@ void EzState::keyEvent(KeyEvent &event) {
         }
     }
 
+    // Cursor & page navigation in SHOWING mode
+    if (mode_ == EzMode::SHOWING) {
+        auto cl = ic_->inputPanel().candidateList();
+        if (cl) {
+            if (event.key().check(FcitxKey_Right) ||
+                event.key().check(FcitxKey_Down) ||
+                event.key().check(FcitxKey_Tab)) {
+                if (auto *movable = cl->toCursorMovable()) {
+                    movable->nextCandidate();
+                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                }
+                event.filterAndAccept();
+                return;
+            }
+            if (event.key().check(FcitxKey_Left) ||
+                event.key().check(FcitxKey_Up) ||
+                event.key().check(FcitxKey_ISO_Left_Tab) ||
+                event.key().check(FcitxKey_Tab, KeyState::Shift)) {
+                if (auto *movable = cl->toCursorMovable()) {
+                    movable->prevCandidate();
+                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                }
+                event.filterAndAccept();
+                return;
+            }
+            if (event.key().check(FcitxKey_Page_Down) ||
+                event.key().check(FcitxKey_KP_Page_Down)) {
+                if (auto *pageable = cl->toPageable()) {
+                    if (pageable->hasNext()) {
+                        pageable->next();
+                    } else {
+                        pageable->setPage(0);
+                    }
+                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                }
+                event.filterAndAccept();
+                return;
+            }
+            if (event.key().check(FcitxKey_Page_Up) ||
+                event.key().check(FcitxKey_KP_Page_Up)) {
+                if (auto *pageable = cl->toPageable()) {
+                    if (pageable->hasPrev()) {
+                        pageable->prev();
+                    } else if (pageable->totalPages() > 0) {
+                        pageable->setPage(pageable->totalPages() - 1);
+                    }
+                    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                }
+                event.filterAndAccept();
+                return;
+            }
+        }
+    }
+
     // Space key
     if (event.key().check(FcitxKey_space) || event.key().check(FcitxKey_KP_Space)) {
         if (mode_ == EzMode::CODING) {
-            showCandidates();
-            if (ic_->inputPanel().candidateList()) {
+            if (showCandidates()) {
                 mode_ = EzMode::SHOWING;
+                updatePreedit();
+            } else if (*engine_->config().showNoMatchHint) {
+                ic_->inputPanel().setAuxDown(Text("無符合字詞"));
+                ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
             }
-            updatePreedit();
             event.filterAndAccept();
             return;
         }
@@ -336,6 +436,7 @@ void EzState::keyEvent(KeyEvent &event) {
     // BackSpace
     if (event.key().check(FcitxKey_BackSpace)) {
         if (mode_ == EzMode::CODING && !code_.empty()) {
+            clearNoMatchHint();
             auto len = utf8::lengthValidated(code_);
             if (len > 0 && len != utf8::INVALID_LENGTH) {
                 auto byteLen = utf8::ncharByteLength(code_.begin(), len - 1);
@@ -343,6 +444,8 @@ void EzState::keyEvent(KeyEvent &event) {
             }
             if (code_.empty()) {
                 mode_ = EzMode::IDLE;
+                ic_->inputPanel().setCandidateList(nullptr);
+                ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
             }
             updatePreedit();
             event.filterAndAccept();
@@ -350,15 +453,17 @@ void EzState::keyEvent(KeyEvent &event) {
         }
         if (mode_ == EzMode::SHOWING) {
             mode_ = EzMode::CODING;
-            ic_->inputPanel().setCandidateList(nullptr);
-            ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+            if (!*engine_->config().livePreview) {
+                ic_->inputPanel().setCandidateList(nullptr);
+                ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+            }
             updatePreedit();
             event.filterAndAccept();
             return;
         }
     }
 
-    // Return: commit raw buffer in CODING, select first candidate in SHOWING
+    // Return: commit raw buffer in CODING, select highlighted candidate in SHOWING
     if (event.key().check(FcitxKey_Return) || event.key().check(FcitxKey_KP_Enter)) {
         if (mode_ == EzMode::CODING) {
             commitBuffer();
@@ -366,14 +471,7 @@ void EzState::keyEvent(KeyEvent &event) {
             return;
         }
         if (mode_ == EzMode::SHOWING) {
-            auto cl = ic_->inputPanel().candidateList();
-            if (cl && cl->size() > 0) {
-                auto &candidate = cl->candidate(0);
-                engine_->learnWord(code_,
-                    static_cast<const EzCandidateWord *>(&candidate)->commitWord());
-                candidate.select(ic_);
-                reset();
-            }
+            selectHighlightedCandidate();
             event.filterAndAccept();
             return;
         }

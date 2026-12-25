@@ -1,10 +1,11 @@
 #include "ezengine.h"
 #include "ezstate.h"
+#include <fcitx-config/iniparser.h>
 #include <fcitx-utils/fs.h>
 #include <fcitx-utils/log.h>
+#include <fcitx-utils/standardpath.h>
 #include <fcitx-utils/stringutils.h>
 #include <fcitx-utils/utf8.h>
-#include <fcitx-utils/standardpath.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
@@ -12,10 +13,18 @@
 
 namespace fcitx {
 
+namespace {
+
+constexpr char kConfigPath[] = "conf/ez75table.conf";
+constexpr size_t kLearningFlushThreshold = 20;
+
+} // namespace
+
 EzEngine::EzEngine(Instance *instance)
     : instance_(instance)
     , factory_([this](InputContext &ic) { return new EzState(this, &ic); }) {
     instance_->inputContextManager().registerProperty("ez75State", &factory_);
+    reloadConfig();
 
     auto dictPath = stringutils::joinPath(
         FCITX_INSTALL_PKGDATADIR, "table", "ez75-ov-ori.main.dict");
@@ -23,9 +32,10 @@ EzEngine::EzEngine(Instance *instance)
         FCITX_ERROR() << "Failed to load dictionary: " << dictPath;
     }
 
-    userDictPath_ = stringutils::joinPath(
+    auto userTableDir = stringutils::joinPath(
         StandardPath::global().userDirectory(StandardPath::Type::PkgData),
-        "table", "ez75-ov-ori.user.dict");
+        "table");
+    userDictPath_ = stringutils::joinPath(userTableDir, "ez75-ov-ori.user.dict");
     if (fs::isreg(userDictPath_)) {
         try {
             dict_.loadUser(userDictPath_.c_str());
@@ -33,6 +43,44 @@ EzEngine::EzEngine(Instance *instance)
             FCITX_WARN() << "Failed to load user dictionary " << userDictPath_
                          << ": " << e.what();
         }
+    }
+
+    learningPath_ = stringutils::joinPath(userTableDir, "ez75-learning.tsv");
+    if (!learningStore_.load(learningPath_)) {
+        FCITX_WARN() << "Failed to load learning store: " << learningPath_;
+    }
+}
+
+EzEngine::~EzEngine() {
+    save();
+}
+
+void EzEngine::reloadConfig() {
+    readAsIni(config_, kConfigPath);
+}
+
+void EzEngine::setConfig(const RawConfig &config) {
+    config_.load(config, true);
+    safeSaveAsIni(config_, kConfigPath);
+}
+
+void EzEngine::save() {
+    if (!learningPath_.empty() && learningStore_.isDirty()) {
+        if (!learningStore_.save(learningPath_)) {
+            FCITX_WARN() << "Failed to save learning store: " << learningPath_;
+        }
+    }
+}
+
+LearningOrder EzEngine::learningOrder() const {
+    switch (*config_.learningMode) {
+    case EzLearningMode::Off:
+        return LearningOrder::Off;
+    case EzLearningMode::Frequency:
+        return LearningOrder::Frequency;
+    case EzLearningMode::MRU:
+    default:
+        return LearningOrder::MRU;
     }
 }
 
@@ -49,13 +97,12 @@ bool EzEngine::loadDictionary(const std::string &path) {
 }
 
 void EzEngine::learnWord(const std::string &code, const std::string &word) {
-    dict_.insert(code, word, libime::PhraseFlag::Auto);
-    try {
-        fs::makePath(fs::dirName(userDictPath_));
-        dict_.saveUser(userDictPath_.c_str());
-    } catch (const std::exception &e) {
-        FCITX_WARN() << "Failed to save user dictionary " << userDictPath_
-                     << ": " << e.what();
+    if (*config_.learningMode == EzLearningMode::Off) {
+        return;
+    }
+    learningStore_.recordSelection(code, word);
+    if (learningStore_.shouldFlush(kLearningFlushThreshold)) {
+        save();
     }
 }
 

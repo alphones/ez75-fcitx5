@@ -11,7 +11,11 @@ find_package(Fcitx5Config REQUIRED)
 find_package(LibIMECore REQUIRED)
 find_package(LibIMETable REQUIRED)
 
-add_library(ez75table MODULE src/ezengine.cpp src/ezstate.cpp)
+add_library(ez75table MODULE
+    src/ezengine.cpp
+    src/ezlearning.cpp
+    src/ezstate.cpp
+)
 
 target_include_directories(ez75table PRIVATE src)
 target_link_libraries(ez75table PRIVATE
@@ -31,3 +35,8 @@ set_target_properties(ez75table PROPERTIES
     OUTPUT_NAME "ez75table"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
+
+enable_testing()
+add_executable(test_learning tests/test_learning.cpp src/ezlearning.cpp)
+target_include_directories(test_learning PRIVATE src)
+add_test(NAME test_learning COMMAND test_learning)
