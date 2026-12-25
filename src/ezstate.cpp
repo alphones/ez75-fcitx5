@@ -47,22 +47,56 @@ void EzCandidateWord::select(InputContext *inputContext) const {
     auto *engine = engine_;
     std::string code = code_;
     std::string commit = commit_;
-    engine->learnWord(code, commit);
-    inputContext->commitString(commit);
     if (auto *state = inputContext->propertyFor(&engine->factory())) {
-        state->reset();
+        state->onCandidateCommitted(code, commit);
+    } else {
+        engine->learnWord(code, commit);
+        inputContext->commitString(commit);
     }
 }
 
 EzState::EzState(EzEngine *engine, InputContext *ic)
     : engine_(engine), ic_(ic) {}
 
-void EzState::reset() {
+void EzState::clearComposition() {
     mode_ = EzMode::IDLE;
     code_.clear();
     ic_->inputPanel().reset();
     ic_->updatePreedit();
     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+}
+
+void EzState::clearContext() {
+    lastCommittedWord_.clear();
+    recentChars_.clear();
+}
+
+void EzState::reset() {
+    clearComposition();
+    clearContext();
+}
+
+void EzState::onCandidateCommitted(const std::string &code,
+                                   const std::string &word) {
+    std::string prevWord = lastCommittedWord_;
+    if (isPureCJK(word)) {
+        if (utf8CharCount(word) == 1 && !code.empty() && code.size() <= 2 &&
+            code[0] != '\\' && code[0] != '/') {
+            recentChars_.push_back({code, word});
+            if (recentChars_.size() > 4) {
+                recentChars_.erase(recentChars_.begin());
+            }
+        } else {
+            recentChars_.clear();
+        }
+        engine_->recordCommittedWord(code, word, prevWord, recentChars_);
+        lastCommittedWord_ = word;
+    } else {
+        engine_->recordCommittedWord(code, word, "", {});
+        clearContext();
+    }
+    ic_->commitString(word);
+    clearComposition();
 }
 
 void EzState::release() {
@@ -215,7 +249,8 @@ bool EzState::showCandidates() {
     }
 
     engine_->learningStore().sortCandidates(
-        code_, matches, engine_->learningOrder());
+        code_, matches, engine_->learningOrder(), lastCommittedWord_,
+        *engine_->config().contextRanking);
 
     int pageSize = std::clamp(*engine_->config().pageSize, 3, 10);
     std::vector<Key> pageKeys(
@@ -475,6 +510,11 @@ void EzState::keyEvent(KeyEvent &event) {
             event.filterAndAccept();
             return;
         }
+    }
+
+    // Unhandled non-modifier keys in IDLE mode break CJK context continuity
+    if (mode_ == EzMode::IDLE) {
+        clearContext();
     }
 }
 

@@ -20,7 +20,14 @@ FCITX_CONFIGURATION(
     Option<bool> livePreview{
         this, "LivePreview", "輸入字根時即時顯示候選預覽", false};
     Option<bool> showNoMatchHint{
-        this, "ShowNoMatchHint", "無符合字詞時顯示提示", true};);
+        this, "ShowNoMatchHint", "無符合字詞時顯示提示", true};
+    Option<bool> contextRanking{
+        this, "ContextRanking", "啟用上下文關聯排序（Bigram）", true};
+    Option<bool> autoPhrase{
+        this, "AutoPhrase", "自動學習連續輸入的新詞（2–4字）", true};
+    Option<int, IntConstrain> autoPhraseThreshold{
+        this, "AutoPhraseThreshold", "自動學新詞觸發次數門檻", 2,
+        IntConstrain(2, 5)};);
 
 } // namespace fcitx
 

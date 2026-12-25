@@ -48,6 +48,13 @@ EzEngine::EzEngine(Instance *instance)
     learningPath_ = stringutils::joinPath(userTableDir, "ez75-learning.tsv");
     if (!learningStore_.load(learningPath_)) {
         FCITX_WARN() << "Failed to load learning store: " << learningPath_;
+    } else {
+        for (const auto &ap : learningStore_.autoPhrases()) {
+            if (dict_.wordExists(ap.code, ap.phrase) ==
+                libime::PhraseFlag::Invalid) {
+                dict_.insert(ap.code, ap.phrase, libime::PhraseFlag::Auto);
+            }
+        }
     }
 }
 
@@ -97,10 +104,30 @@ bool EzEngine::loadDictionary(const std::string &path) {
 }
 
 void EzEngine::learnWord(const std::string &code, const std::string &word) {
-    if (*config_.learningMode == EzLearningMode::Off) {
-        return;
+    recordCommittedWord(code, word, "", {});
+}
+
+void EzEngine::recordCommittedWord(
+    const std::string &code, const std::string &word,
+    const std::string &prevWord,
+    const std::vector<CommittedAtom> &recentAtoms) {
+    if (*config_.learningMode != EzLearningMode::Off) {
+        learningStore_.recordSelection(code, word);
+        if (*config_.contextRanking && !prevWord.empty() &&
+            isPureCJK(prevWord) && isPureCJK(word)) {
+            learningStore_.recordContext(prevWord, word);
+        }
     }
-    learningStore_.recordSelection(code, word);
+    if (*config_.autoPhrase && recentAtoms.size() >= 2) {
+        auto learned = learningStore_.observeConsecutiveAtoms(
+            recentAtoms, *config_.autoPhraseThreshold,
+            [this](const std::string &c, const std::string &p) {
+                return dict_.wordExists(c, p) != libime::PhraseFlag::Invalid;
+            });
+        for (const auto &ap : learned) {
+            dict_.insert(ap.code, ap.phrase, libime::PhraseFlag::Auto);
+        }
+    }
     if (learningStore_.shouldFlush(kLearningFlushThreshold)) {
         save();
     }

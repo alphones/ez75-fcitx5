@@ -1,6 +1,7 @@
 #ifndef EZSTATE_H
 #define EZSTATE_H
 
+#include "ezlearning.h"
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx/candidatelist.h>
@@ -37,6 +38,9 @@ public:
     ~EzState() = default;
 
     void keyEvent(KeyEvent &event);
+    void onCandidateCommitted(const std::string &code, const std::string &word);
+    void clearComposition();
+    void clearContext();
     void reset();
     void release();
 
@@ -53,6 +57,8 @@ private:
     InputContext *ic_;
     EzMode mode_ = EzMode::IDLE;
     std::string code_;
+    std::string lastCommittedWord_;
+    std::vector<CommittedAtom> recentChars_;
 };
 
 } // namespace fcitx

@@ -5,11 +5,17 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
+using fcitx::AutoPhraseEntry;
+using fcitx::buildEzPhraseCode;
 using fcitx::CandidateRankItem;
+using fcitx::CommittedAtom;
 using fcitx::EzLearningStore;
+using fcitx::isPureCJK;
 using fcitx::LearningOrder;
+using fcitx::utf8CharCount;
 
 namespace {
 
@@ -25,13 +31,11 @@ std::vector<CandidateRankItem> makeSampleItems() {
 
 void testMRUAndFrequency() {
     EzLearningStore store;
-    // Select 丙 once (seq=1), 乙 twice (seq=2,3), 丙 once more? No, select 乙 3x then 丙 1x.
     store.recordSelection("ab", "乙"); // count=1, seq=1
     store.recordSelection("ab", "乙"); // count=2, seq=2
     store.recordSelection("ab", "乙"); // count=3, seq=3
     store.recordSelection("ab", "丙"); // count=1, seq=4
 
-    // MRU: User(戊) -> learned by lastUsedSeq DESC (丙, 乙) -> legacy Auto(丁) -> main(甲)
     auto mruItems = makeSampleItems();
     store.sortCandidates("ab", mruItems, LearningOrder::MRU);
     assert(mruItems[0].word == "戊");
@@ -40,7 +44,6 @@ void testMRUAndFrequency() {
     assert(mruItems[3].word == "丁");
     assert(mruItems[4].word == "甲");
 
-    // Frequency: User(戊) -> learned by count DESC (乙, 丙) -> legacy Auto(丁) -> main(甲)
     auto freqItems = makeSampleItems();
     store.sortCandidates("ab", freqItems, LearningOrder::Frequency);
     assert(freqItems[0].word == "戊");
@@ -49,7 +52,6 @@ void testMRUAndFrequency() {
     assert(freqItems[3].word == "丁");
     assert(freqItems[4].word == "甲");
 
-    // Off: strict (flagPriority ASC, dictIndex ASC) => 戊, 丁, 甲, 乙, 丙
     auto offItems = makeSampleItems();
     store.sortCandidates("ab", offItems, LearningOrder::Off);
     assert(offItems[0].word == "戊");
@@ -59,77 +61,178 @@ void testMRUAndFrequency() {
     assert(offItems[4].word == "丙");
 }
 
-void testFlushThresholdAndPersistence() {
+void testBigramContextRanking() {
+    EzLearningStore store;
+    // Global unigram favors 乙 heavily
+    store.recordSelection("ab", "乙");
+    store.recordSelection("ab", "乙");
+    store.recordSelection("ab", "乙");
+
+    // Context after "人工": 甲 appears twice, 丙 once (later)
+    store.recordContext("人工", "甲");
+    store.recordContext("人工", "甲");
+    store.recordContext("人工", "丙");
+
+    // With context disabled, unigram wins (乙 first among non-User)
+    auto noCtx = makeSampleItems();
+    store.sortCandidates("ab", noCtx, LearningOrder::MRU, "人工", false);
+    assert(noCtx[0].word == "戊"); // User still Tier 0
+    assert(noCtx[1].word == "乙");
+
+    // With context enabled (MRU): User(戊) -> Bigram MRU(丙, 甲) -> Unigram(乙) -> Legacy Auto(丁)
+    auto ctxMru = makeSampleItems();
+    store.sortCandidates("ab", ctxMru, LearningOrder::MRU, "人工", true);
+    assert(ctxMru[0].word == "戊");
+    assert(ctxMru[1].word == "丙");
+    assert(ctxMru[2].word == "甲");
+    assert(ctxMru[3].word == "乙");
+    assert(ctxMru[4].word == "丁");
+
+    // With context enabled (Frequency): User(戊) -> Bigram Freq(甲, 丙) -> Unigram(乙) -> Legacy Auto(丁)
+    auto ctxFreq = makeSampleItems();
+    store.sortCandidates("ab", ctxFreq, LearningOrder::Frequency, "人工", true);
+    assert(ctxFreq[0].word == "戊");
+    assert(ctxFreq[1].word == "甲");
+    assert(ctxFreq[2].word == "丙");
+    assert(ctxFreq[3].word == "乙");
+    assert(ctxFreq[4].word == "丁");
+}
+
+void testCJKHelpersAndEzPhraseCodes() {
+    assert(isPureCJK("人工智慧"));
+    assert(!isPureCJK("AI智慧"));
+    assert(!isPureCJK("，"));
+    assert(!isPureCJK(""));
+    assert(utf8CharCount("輕鬆輸入") == 4);
+    assert(utf8CharCount("a中b") == 3);
+
+    // 2-char: full concatenation (up to 6 chars)
+    std::vector<CommittedAtom> a2 = {{"o", "人"}, {"mm", "工"}};
+    assert(buildEzPhraseCode(a2, 0, 2) == "omm");
+
+    // 3-char: first key of each
+    std::vector<CommittedAtom> a3 = {{"e8", "演"}, {"ht", "算"}, {"e/", "法"}};
+    assert(buildEzPhraseCode(a3, 0, 3) == "ehe");
+
+    // 4-char: first key of each
+    std::vector<CommittedAtom> a4 = {
+        {"om", "作"}, {"td", "業"}, {",3", "系"}, {"3-", "統"}};
+    assert(buildEzPhraseCode(a4, 0, 4) == "ot,3");
+
+    // Reject backslash/slash prefix or codes > 2 chars
+    std::vector<CommittedAtom> bad1 = {{"\\", "的"}, {"o", "人"}};
+    assert(buildEzPhraseCode(bad1, 0, 2).empty());
+    std::vector<CommittedAtom> bad2 = {{"/r", "台"}, {"en", "灣"}};
+    assert(buildEzPhraseCode(bad2, 0, 2).empty());
+    std::vector<CommittedAtom> bad3 = {{"abc", "某"}, {"o", "人"}};
+    assert(buildEzPhraseCode(bad3, 0, 2).empty());
+}
+
+void testAutoPhraseObservation() {
+    EzLearningStore store;
+    std::unordered_set<std::string> existing = {"aa\t甲甲"};
+    auto existsFn = [&existing](const std::string &c, const std::string &p) {
+        return existing.count(c + "\t" + p) > 0;
+    };
+
+    std::vector<CommittedAtom> seq = {{"ab", "新"}, {"cd", "詞"}};
+    // 1st observation: below threshold=2
+    auto r1 = store.observeConsecutiveAtoms(seq, 2, existsFn);
+    assert(r1.empty());
+    assert(store.autoPhrases().empty());
+
+    // 2nd observation: promoted!
+    auto r2 = store.observeConsecutiveAtoms(seq, 2, existsFn);
+    assert(r2.size() == 1);
+    assert(r2[0].code == "abcd");
+    assert(r2[0].phrase == "新詞");
+    assert(store.autoPhrases().size() == 1);
+    assert(store.lookup("abcd", "新詞").has_value());
+
+    // 3rd observation: no duplicate promotion
+    auto r3 = store.observeConsecutiveAtoms(seq, 2, existsFn);
+    assert(r3.empty());
+    assert(store.autoPhrases().size() == 1);
+
+    // Existing dict phrase is skipped even when observed repeatedly
+    std::vector<CommittedAtom> dupSeq = {{"a", "甲"}, {"a", "甲"}};
+    assert(store.observeConsecutiveAtoms(dupSeq, 2, existsFn).empty());
+    assert(store.observeConsecutiveAtoms(dupSeq, 2, existsFn).empty());
+    assert(store.autoPhrases().size() == 1);
+}
+
+void testFlushThresholdAndFullPersistence() {
     namespace fs = std::filesystem;
-    fs::path tmpDir = fs::temp_directory_path() / "ez75_learning_test";
+    fs::path tmpDir = fs::temp_directory_path() / "ez75_learning_test_p2";
     fs::remove_all(tmpDir);
     std::string path = (tmpDir / "nested" / "ez75-learning.tsv").string();
 
     EzLearningStore store;
-    assert(store.load(path)); // missing file succeeds cleanly
+    assert(store.load(path));
     assert(!store.isDirty());
     assert(!store.shouldFlush(3));
 
     store.recordSelection("ab", "甲");
-    store.recordSelection("ab", "甲");
+    store.recordContext("前", "甲");
     assert(store.isDirty());
     assert(!store.shouldFlush(3));
 
-    store.recordSelection("ab", "乙");
+    auto existsNone = [](const std::string &, const std::string &) {
+        return false;
+    };
+    std::vector<CommittedAtom> seq = {{"ab", "自"}, {"cd", "造"}};
+    store.observeConsecutiveAtoms(seq, 2, existsNone);
+    auto promoted = store.observeConsecutiveAtoms(seq, 2, existsNone);
+    assert(promoted.size() == 1);
     assert(store.shouldFlush(3));
     assert(store.save(path));
     assert(!store.isDirty());
-    assert(!store.shouldFlush(1));
+    assert(!fs::exists(path + ".tmp"));
 
-    // Reload into a fresh store and confirm sequence counter continues monotonically
     EzLearningStore reloaded;
     assert(reloaded.load(path));
-    assert(reloaded.size() == 2);
+    assert(reloaded.size() == 2); // ab\t甲 and abcd\t自造
+    assert(reloaded.bigramSize() == 1);
+    assert(reloaded.autoPhrases().size() == 1);
+    assert(reloaded.autoPhrases()[0].code == "abcd");
+    assert(reloaded.autoPhrases()[0].phrase == "自造");
+    assert(reloaded.lookupContext("前", "甲").has_value());
 
-    auto statsA = reloaded.lookup("ab", "甲");
-    auto statsB = reloaded.lookup("ab", "乙");
-    assert(statsA.has_value() && statsA->count == 2 && statsA->lastUsedSeq == 2);
-    assert(statsB.has_value() && statsB->count == 1 && statsB->lastUsedSeq == 3);
-
-    reloaded.recordSelection("ab", "丙");
-    auto statsC = reloaded.lookup("ab", "丙");
-    assert(statsC.has_value() && statsC->count == 1 && statsC->lastUsedSeq == 4);
-
-    // Ensure MRU puts 丙 ahead of 乙 and 甲 after reload
-    std::vector<CandidateRankItem> items = {
-        {"ab", "甲", 10, 2},
-        {"ab", "乙", 20, 2},
-        {"ab", "丙", 30, 2},
-    };
-    reloaded.sortCandidates("ab", items, LearningOrder::MRU);
-    assert(items[0].word == "丙");
-    assert(items[1].word == "乙");
-    assert(items[2].word == "甲");
-
-    // Ensure no leftover .tmp file after atomic rename
-    assert(!fs::exists(path + ".tmp"));
+    // Ensure seqCounter continued monotonically across both U and B
+    reloaded.recordContext("前", "乙");
+    auto b1 = reloaded.lookupContext("前", "甲");
+    auto b2 = reloaded.lookupContext("前", "乙");
+    assert(b2->lastUsedSeq > b1->lastUsedSeq);
 
     fs::remove_all(tmpDir);
 }
 
-void testEmptyOrCorruptLinesIgnored() {
+void testLegacyPhase1FormatAndCorruptLines() {
     namespace fs = std::filesystem;
-    fs::path tmpFile = fs::temp_directory_path() / "ez75_corrupt_test.tsv";
+    fs::path tmpFile = fs::temp_directory_path() / "ez75_legacy_test.tsv";
     {
         std::FILE *fp = std::fopen(tmpFile.c_str(), "w");
         assert(fp != nullptr);
         std::fputs("\n", fp);
         std::fputs("bad_line_without_tabs\n", fp);
         std::fputs("ab\t字\tnotanumber\t1\n", fp);
-        std::fputs("cd\t詞\t5\t9\n", fp);
+        std::fputs("cd\t詞\t5\t9\n", fp); // legacy 4-col format
+        std::fputs("U\tef\t新\t2\t12\n", fp);
+        std::fputs("B\t好\t友\t3\t15\n", fp);
+        std::fputs("P\tghij\t測試\n", fp);
         std::fclose(fp);
     }
 
     EzLearningStore store;
     assert(store.load(tmpFile.string()));
-    assert(store.size() == 1);
+    assert(store.size() == 2);
+    assert(store.bigramSize() == 1);
+    assert(store.autoPhrases().size() == 1);
     auto s = store.lookup("cd", "詞");
     assert(s.has_value() && s->count == 5 && s->lastUsedSeq == 9);
+    auto b = store.lookupContext("好", "友");
+    assert(b.has_value() && b->count == 3 && b->lastUsedSeq == 15);
+    assert(store.autoPhrases()[0].phrase == "測試");
 
     fs::remove(tmpFile);
 }
@@ -138,8 +241,11 @@ void testEmptyOrCorruptLinesIgnored() {
 
 int main() {
     testMRUAndFrequency();
-    testFlushThresholdAndPersistence();
-    testEmptyOrCorruptLinesIgnored();
-    std::cout << "All ez75 learning unit tests passed.\n";
+    testBigramContextRanking();
+    testCJKHelpersAndEzPhraseCodes();
+    testAutoPhraseObservation();
+    testFlushThresholdAndFullPersistence();
+    testLegacyPhase1FormatAndCorruptLines();
+    std::cout << "All ez75 Phase 2 learning unit tests passed.\n";
     return 0;
 }

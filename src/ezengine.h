@@ -38,6 +38,9 @@ public:
     const EzLearningStore &learningStore() const { return learningStore_; }
     LearningOrder learningOrder() const;
     void learnWord(const std::string &code, const std::string &word);
+    void recordCommittedWord(const std::string &code, const std::string &word,
+                             const std::string &prevWord,
+                             const std::vector<CommittedAtom> &recentAtoms);
 
 private:
     bool loadDictionary(const std::string &path);
