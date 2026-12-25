@@ -1,5 +1,7 @@
 #include "ezengine.h"
 #include "ezstate.h"
+#include <fcitx-utils/fs.h>
+#include <fcitx-utils/log.h>
 #include <fcitx-utils/stringutils.h>
 #include <fcitx-utils/utf8.h>
 #include <fcitx-utils/standardpath.h>
@@ -17,14 +19,20 @@ EzEngine::EzEngine(Instance *instance)
 
     auto dictPath = stringutils::joinPath(
         FCITX_INSTALL_PKGDATADIR, "table", "ez75-ov-ori.main.dict");
-    loadDictionary(dictPath);
+    if (!loadDictionary(dictPath)) {
+        FCITX_ERROR() << "Failed to load dictionary: " << dictPath;
+    }
 
     userDictPath_ = stringutils::joinPath(
         StandardPath::global().userDirectory(StandardPath::Type::PkgData),
         "table", "ez75-ov-ori.user.dict");
-    try {
-        dict_.loadUser(userDictPath_.c_str());
-    } catch (const std::exception &) {
+    if (fs::isreg(userDictPath_)) {
+        try {
+            dict_.loadUser(userDictPath_.c_str());
+        } catch (const std::exception &e) {
+            FCITX_WARN() << "Failed to load user dictionary " << userDictPath_
+                         << ": " << e.what();
+        }
     }
 }
 
@@ -32,13 +40,9 @@ bool EzEngine::loadDictionary(const std::string &path) {
     try {
         dict_.load(path.c_str(), libime::TableFormat::Binary);
     } catch (const std::exception &e) {
+        FCITX_ERROR() << "Error loading dictionary " << path << ": "
+                      << e.what();
         return false;
-    }
-
-    for (uint32_t c = 0; c <= 0x10FFFF; c++) {
-        if (dict_.isInputCode(c)) {
-            keycodeChars_.insert(c);
-        }
     }
 
     return true;
@@ -47,8 +51,11 @@ bool EzEngine::loadDictionary(const std::string &path) {
 void EzEngine::learnWord(const std::string &code, const std::string &word) {
     dict_.insert(code, word, libime::PhraseFlag::Auto);
     try {
+        fs::makePath(fs::dirName(userDictPath_));
         dict_.saveUser(userDictPath_.c_str());
-    } catch (const std::exception &) {
+    } catch (const std::exception &e) {
+        FCITX_WARN() << "Failed to save user dictionary " << userDictPath_
+                     << ": " << e.what();
     }
 }
 

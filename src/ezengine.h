@@ -9,7 +9,6 @@
 #include <libime/table/tablebaseddictionary.h>
 #include <memory>
 #include <string>
-#include <unordered_set>
 
 namespace fcitx {
 
@@ -35,7 +34,6 @@ private:
 
     Instance *instance_;
     libime::TableBasedDictionary dict_;
-    std::unordered_set<uint32_t> keycodeChars_;
     FactoryFor<EzState> factory_;
     std::string userDictPath_;
 };

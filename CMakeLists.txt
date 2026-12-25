@@ -8,6 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Utils REQUIRED)
 find_package(Fcitx5Config REQUIRED)
+find_package(LibIMECore REQUIRED)
 find_package(LibIMETable REQUIRED)
 
 add_library(ez75table MODULE src/ezengine.cpp src/ezstate.cpp)
@@ -17,6 +18,7 @@ target_link_libraries(ez75table PRIVATE
     Fcitx5::Core
     Fcitx5::Utils
     Fcitx5::Config
+    LibIME::Core
     LibIME::Table
 )
 
@@ -25,5 +27,7 @@ target_compile_definitions(ez75table PRIVATE
 )
 
 set_target_properties(ez75table PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME "ez75table"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )

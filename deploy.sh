@@ -54,8 +54,27 @@ if command -v gtk-update-icon-cache &>/dev/null; then
 fi
 
 echo "Installed. Restarting fcitx5..."
-if [ -n "$SUDO_USER" ]; then
-    su "$SUDO_USER" -c "fcitx5-remote -e 2>/dev/null; sleep 1; DISPLAY=\":0\" fcitx5 -d 2>/dev/null" || true
+if [ -n "${SUDO_USER:-}" ]; then
+    USER_UID="$(id -u "$SUDO_USER")"
+    USER_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$USER_UID}"
+    USER_ENV=()
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        USER_ENV+=("WAYLAND_DISPLAY=$WAYLAND_DISPLAY")
+    fi
+    if [ -n "${DISPLAY:-}" ]; then
+        USER_ENV+=("DISPLAY=$DISPLAY")
+    elif [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        USER_ENV+=("DISPLAY=:0")
+    fi
+    if [ -d "$USER_RUNTIME_DIR" ]; then
+        USER_ENV+=("XDG_RUNTIME_DIR=$USER_RUNTIME_DIR")
+        if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+            USER_ENV+=("DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS")
+        elif [ -S "$USER_RUNTIME_DIR/bus" ]; then
+            USER_ENV+=("DBUS_SESSION_BUS_ADDRESS=unix:path=$USER_RUNTIME_DIR/bus")
+        fi
+    fi
+    su "$SUDO_USER" -c "env ${USER_ENV[*]} fcitx5-remote -e 2>/dev/null; sleep 1; env ${USER_ENV[*]} fcitx5 -d 2>/dev/null" || true
 else
     fcitx5-remote -e 2>/dev/null || pkill fcitx5 2>/dev/null || true
     sleep 1
@@ -63,5 +82,5 @@ else
 fi
 
 echo ""
-echo "Done! Open fcitx5 config -> add '輕鬆2006原味版'"
+echo "Done! Open fcitx5 config -> add '輕鬆2017詞音加強版'"
 echo "Backups saved to: $BACKUP"

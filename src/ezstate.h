@@ -53,7 +53,6 @@ private:
     InputContext *ic_;
     EzMode mode_ = EzMode::IDLE;
     std::string code_;
-    std::shared_ptr<CandidateList> candidateList_;
 };
 
 } // namespace fcitx

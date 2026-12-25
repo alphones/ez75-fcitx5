@@ -1,6 +1,6 @@
-# 輕鬆2006原味版 — fcitx5 輸入法模組
+# 輕鬆2017詞音加強版 — fcitx5 輸入法模組
 
-基於 fcitx5-table 架構的輕鬆輸入法，提供「輕鬆2006原味版」輸入法。
+基於 fcitx5-table 架構的輕鬆輸入法，提供「輕鬆2017詞音加強版」輸入法，支援動態學詞（使用者詞庫自動儲存於 `~/.local/share/fcitx5/table/ez75-ov-ori.user.dict`）與 `tw(indigenous)` 鍵盤配置撇號正規化。
 
 ## 安裝
 
@@ -12,28 +12,42 @@ sudo ./deploy.sh
 - 複製 `ez75table.so` 到 fcitx5 addon 目錄
 - 複製設定檔與字典檔
 - 安裝 icons
+- 備份舊檔案至 `backup/`（已加入 `.gitignore`）
 - 重啟 fcitx5
 
-安裝完成後，在 fcitx5 設定中新增「輕鬆2006原味版」即可使用。
+安裝完成後，在 fcitx5 設定中新增「輕鬆2017詞音加強版」即可使用。
 
 ## 目錄結構
 
 ```
+├── CMakeLists.txt          # CMake 建置設定
 ├── deploy.sh               # 安裝腳本
 ├── ez75.conf               # 輸入法設定
 ├── ez75table.conf          # addon 設定
-├── ez75table.so            # 輸入法 engine plugin
-├── ez75-ov-ori.main.dict   # 字典檔
+├── ez75table.so            # 輸入法 engine plugin（編譯產物）
+├── ez75-ov-ori.main.dict   # 主字典檔
+├── ez75-merged.txt.gz      # 合併字典來源檔（壓縮）
 ├── icons/                  # 輸入法圖示
 ├── src/                    # 原始碼 (C++)
 │   ├── ezengine.cpp/h
 │   └── ezstate.cpp/h
-└── backup/                 # 安裝時自動備份舊檔案
+└── backup/                 # 安裝時自動備份舊檔案（不納入版本控制）
 ```
 
 ## 原始碼編譯
 
-原始碼在 `src/` 目錄，為 fcitx5 addon plugin，需搭配 fcitx5 開發套件編譯。
+先安裝編譯相依套件（Ubuntu / Linux Mint）：
+
+```bash
+sudo apt install cmake libboost-dev libfcitx5core-dev libimecore-dev libimetable-dev
+```
+
+接著使用 CMake 編譯並更新 `ez75table.so`：
+
+```bash
+cmake -B build && cmake --build build
+cp build/ez75table.so .
+```
 
 ## License
 

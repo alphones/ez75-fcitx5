@@ -43,7 +43,6 @@ EzState::EzState(EzEngine *engine, InputContext *ic)
 void EzState::reset() {
     mode_ = EzMode::IDLE;
     code_.clear();
-    candidateList_.reset();
     ic_->inputPanel().reset();
     ic_->updatePreedit();
     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -351,7 +350,7 @@ void EzState::keyEvent(KeyEvent &event) {
         }
     }
 
-    // Return: commit raw buffer
+    // Return: commit raw buffer in CODING, select first candidate in SHOWING
     if (event.key().check(FcitxKey_Return) || event.key().check(FcitxKey_KP_Enter)) {
         if (mode_ == EzMode::CODING) {
             commitBuffer();
