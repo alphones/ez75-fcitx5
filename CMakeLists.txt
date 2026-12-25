@@ -14,6 +14,7 @@ find_package(LibIMETable REQUIRED)
 add_library(ez75table MODULE
     src/ezengine.cpp
     src/ezlearning.cpp
+    src/ezradical.cpp
     src/ezstate.cpp
 )
 
@@ -40,3 +41,7 @@ enable_testing()
 add_executable(test_learning tests/test_learning.cpp src/ezlearning.cpp)
 target_include_directories(test_learning PRIVATE src)
 add_test(NAME test_learning COMMAND test_learning)
+
+add_executable(test_radical tests/test_radical.cpp src/ezradical.cpp)
+target_include_directories(test_radical PRIVATE src)
+add_test(NAME test_radical COMMAND test_radical)

@@ -13,7 +13,7 @@
 
 namespace fcitx {
 
-enum class EzMode { IDLE, CODING, SHOWING };
+enum class EzMode { IDLE, CODING, SHOWING, ENGLISH };
 
 class EzEngine;
 
@@ -46,6 +46,7 @@ public:
 
 private:
     void updatePreedit();
+    void updateRadicalHint();
     bool showCandidates();
     void selectCandidate(int idx);
     void selectHighlightedCandidate();

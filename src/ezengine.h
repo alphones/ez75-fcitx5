@@ -11,6 +11,7 @@
 #include <libime/table/tablebaseddictionary.h>
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 namespace fcitx {
 
@@ -37,6 +38,7 @@ public:
     const EzConfig &config() const { return config_; }
     const EzLearningStore &learningStore() const { return learningStore_; }
     LearningOrder learningOrder() const;
+    std::string lookupCharCode(const std::string &singleChar) const;
     void learnWord(const std::string &code, const std::string &word);
     void recordCommittedWord(const std::string &code, const std::string &word,
                              const std::string &prevWord,
@@ -52,6 +54,7 @@ private:
     EzLearningStore learningStore_;
     std::string userDictPath_;
     std::string learningPath_;
+    mutable std::unordered_map<std::string, std::string> reverseCache_;
 };
 
 class EzEngineFactory : public AddonFactory {

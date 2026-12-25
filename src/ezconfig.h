@@ -27,7 +27,11 @@ FCITX_CONFIGURATION(
         this, "AutoPhrase", "自動學習連續輸入的新詞（2–4字）", true};
     Option<int, IntConstrain> autoPhraseThreshold{
         this, "AutoPhraseThreshold", "自動學新詞觸發次數門檻", 2,
-        IntConstrain(2, 5)};);
+        IntConstrain(2, 5)};
+    Option<bool> tempEnglishMode{
+        this, "TempEnglishMode", "大寫字母啟動臨時英文混打模式", true};
+    Option<bool> showRadicalHint{
+        this, "ShowRadicalHint", "選字時顯示字根反查提示", true};);
 
 } // namespace fcitx
 

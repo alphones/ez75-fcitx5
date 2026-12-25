@@ -1,0 +1,79 @@
+#include "ezradical.h"
+
+#include <cassert>
+#include <cstring>
+#include <iostream>
+#include <string>
+#include <unordered_map>
+
+using fcitx::codeToRadicals;
+using fcitx::formatRadicalHint;
+using fcitx::isTempEnglishChar;
+using fcitx::isTempEnglishTrigger;
+using fcitx::radicalForCode;
+
+namespace {
+
+void testRadicalMapping() {
+    assert(std::strcmp(radicalForCode('a'), "日") == 0);
+    assert(std::strcmp(radicalForCode('~'), "～") == 0);
+    assert(std::strcmp(radicalForCode(']'), "】") == 0);
+    assert(std::strcmp(radicalForCode('\''), "Ｌ") == 0);
+    assert(radicalForCode('\x01') == nullptr);
+
+    assert(codeToRadicals("6'") == "雨Ｌ");
+    assert(codeToRadicals("2m") == "車一");
+    assert(codeToRadicals("").empty());
+}
+
+void testTempEnglishHelpers() {
+    assert(isTempEnglishTrigger('A'));
+    assert(isTempEnglishTrigger('Z'));
+    assert(!isTempEnglishTrigger('a'));
+    assert(!isTempEnglishTrigger('0'));
+    assert(!isTempEnglishTrigger(' '));
+
+    assert(isTempEnglishChar('!'));
+    assert(isTempEnglishChar('~'));
+    assert(isTempEnglishChar('G'));
+    assert(!isTempEnglishChar(' '));
+    assert(!isTempEnglishChar('\n'));
+    assert(!isTempEnglishChar(0x4E2D)); // '中'
+}
+
+void testFormatRadicalHint() {
+    std::unordered_map<std::string, std::string> table = {
+        {"電", "6'"},
+        {"腦", "bw"},
+        {"人", "o"},
+        {"工", "mm"},
+        {"智", ",a"},
+        {"慧", "jp"},
+        {"機", "di"},
+        {"的", "\\"},
+    };
+    auto lookup = [&table](const std::string &ch) -> std::string {
+        auto it = table.find(ch);
+        return it == table.end() ? std::string{} : it->second;
+    };
+
+    assert(formatRadicalHint("電腦", lookup) == "字根：電(6' 雨Ｌ) 腦(bw 月田)");
+    assert(formatRadicalHint("AI電腦", lookup) == "字根：電(6' 雨Ｌ) 腦(bw 月田)");
+    // Truncates to maxChars=4
+    assert(formatRadicalHint("人工智慧機", lookup, 4) ==
+           "字根：人(o 人) 工(mm 一一) 智(,a ／日) 慧(jp 十心)");
+    // Ignores backslash-prefixed codes
+    assert(formatRadicalHint("的", lookup).empty());
+    // Empty when nothing found
+    assert(formatRadicalHint("未知", lookup).empty());
+}
+
+} // namespace
+
+int main() {
+    testRadicalMapping();
+    testTempEnglishHelpers();
+    testFormatRadicalHint();
+    std::cout << "All ez75 Phase 3 radical unit tests passed.\n";
+    return 0;
+}

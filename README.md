@@ -3,7 +3,8 @@
 基於 fcitx5-table 架構的輕鬆輸入法，提供「輕鬆2017詞音加強版」輸入法，支援：
 - 動態學詞排序（MRU 最近優先／詞頻優先／關閉）與上下文關聯排序（Bigram），資料批次原子寫入 `~/.local/share/fcitx5/table/ez75-learning.tsv`（相容舊版 `ez75-ov-ori.user.dict` 與 Phase 1 四欄格式），鍵盤與滑鼠選字同步觸發學習
 - 自動學習連續輸入的 2–4 字中文新詞（依輕鬆詞組規則自動產碼，達觸發門檻即寫入詞庫並在重啟後自動載入）
-- 可組態設定面板（`fcitx5-configtool` 內可調整每頁候選字數、頂字上屏、動態學詞模式、上下文關聯排序、自動學新詞與門檻、即時候選預覽、無符合提示）
+- 恢復原裝輕鬆字頻排序，支援大寫字母臨時英文混打模式（`GitHub` / `VSCode` 等不需切中英）與選字／詞音反查即時字根提示
+- 可組態設定面板（`fcitx5-configtool` 內可調整每頁候選字數、頂字上屏、動態學詞模式、上下文關聯排序、自動學新詞與門檻、臨時英文混打、字根反查提示、即時候選預覽、無符合提示）
 - 選字狀態支援方向鍵／`Tab` 移動候選、`PageUp`／`PageDown`／`Space` 循環翻頁，與續打字根自動頂字上屏
 - `tw(indigenous)` 鍵盤配置撇號正規化與快捷鍵修飾鍵過濾
 
@@ -39,10 +40,12 @@ sudo ./deploy.sh
 ├── src/                    # 原始碼 (C++)
 │   ├── ezconfig.h          # fcitx5 設定定義
 │   ├── ezengine.cpp/h      # addon 引擎、設定與學詞存檔
-│   ├── ezlearning.cpp/h    # MRU/詞頻動態排序邏輯（純 C++）
+│   ├── ezlearning.cpp/h    # MRU/詞頻/Bigram/自動學新詞邏輯（純 C++）
+│   ├── ezradical.cpp/h     # 字根表、反查提示與臨時英文判斷（純 C++）
 │   └── ezstate.cpp/h       # 輸入狀態機與候選導航
 ├── tests/
-│   └── test_learning.cpp   # 動態學詞排序與存檔單元測試
+│   ├── test_learning.cpp   # 動態學詞排序、Bigram 與自動學詞單元測試
+│   └── test_radical.cpp    # 字根對照、反查提示與臨時英文單元測試
 └── backup/                 # 安裝時自動備份舊檔案（不納入版本控制）
 ```
 

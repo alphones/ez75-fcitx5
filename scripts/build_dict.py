@@ -157,6 +157,69 @@ def load_extra_terms(path: Path):
     return explicit, auto_words
 
 
+def load_orig_ranks_from_git(rev: str) -> dict[tuple[str, str], int]:
+    """Extract <rev>:ez75-ov-ori.main.dict, dump via libime_tabledict, and record per-code order."""
+    with tempfile.TemporaryDirectory() as td:
+        orig_dict = Path(td) / "orig.dict"
+        orig_txt = Path(td) / "orig.txt"
+        res = subprocess.run(
+            ["git", "-C", str(ROOT), "show", f"{rev}:ez75-ov-ori.main.dict"],
+            check=True,
+            capture_output=True,
+        )
+        orig_dict.write_bytes(res.stdout)
+        subprocess.run(
+            ["libime_tabledict", "-d", str(orig_dict), str(orig_txt)],
+            check=True,
+        )
+        ranks: dict[tuple[str, str], int] = {}
+        code_pos: collections.Counter[str] = collections.Counter()
+        in_data = False
+        with open(orig_txt, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\r\n")
+                if not in_data:
+                    if line == "[Data]":
+                        in_data = True
+                    continue
+                if not line:
+                    continue
+                parts = line.split(" ", 1)
+                if len(parts) != 2:
+                    continue
+                c, w = parts
+                idx = code_pos[c]
+                code_pos[c] += 1
+                ranks[(c, w)] = idx
+                if len(w) >= 2 and w.startswith('"') and w.endswith('"'):
+                    unq = w[1:-1].replace('\\"', '"')
+                    ranks.setdefault((c, unq), idx)
+        return ranks
+
+
+def reorder_by_orig_ranks(
+    pairs: list[tuple[str, str]], orig_ranks: dict[tuple[str, str], int]
+) -> tuple[list[tuple[str, str]], int]:
+    """Group by code (preserving first-seen code order) and stably sort each code by orig_ranks."""
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    for pair in pairs:
+        grouped.setdefault(pair[0], []).append(pair)
+    out: list[tuple[str, str]] = []
+    reordered_codes = 0
+    for code, items in grouped.items():
+        if len(items) > 1:
+            sorted_items = sorted(
+                items,
+                key=lambda p: (0, orig_ranks[p]) if p in orig_ranks else (1, 0),
+            )
+            if sorted_items != items:
+                reordered_codes += 1
+            out.extend(sorted_items)
+        else:
+            out.extend(items)
+    return out, reordered_codes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -164,10 +227,22 @@ def main():
         action="store_true",
         help="Write cleaned base entries back to ez75-merged.txt.gz (preserving out-of-KeyCode research entries).",
     )
+    parser.add_argument(
+        "--restore-order-from-git",
+        metavar="REV",
+        help="Restore per-code EZ75 frequency order from <REV>:ez75-ov-ori.main.dict.",
+    )
     args = parser.parse_args()
 
     header, entries = load_source(SOURCE_GZ)
     print(f"Loaded {len(entries):,} entries from {SOURCE_GZ.name}")
+
+    orig_ranks = {}
+    if args.restore_order_from_git:
+        orig_ranks = load_orig_ranks_from_git(args.restore_order_from_git)
+        print(
+            f"Loaded {len(orig_ranks):,} original rank entries from {args.restore_order_from_git}:ez75-ov-ori.main.dict"
+        )
 
     removed_counts = collections.Counter()
     removed_samples = collections.defaultdict(list)
@@ -207,6 +282,13 @@ def main():
     print(f"Retained in cleaned source: {len(cleaned_source):,}")
     print(f"Skipped during .dict compile (pending KeyCode research): {skipped_keycode:,}")
     print(f"Skipped during .dict compile (> Length {MAX_LENGTH}): {skipped_maxlen:,}")
+
+    if orig_ranks:
+        cleaned_source, src_reordered = reorder_by_orig_ranks(cleaned_source, orig_ranks)
+        valid_for_dict, dict_reordered = reorder_by_orig_ranks(valid_for_dict, orig_ranks)
+        print(
+            f"Restored original EZ75 order: {src_reordered:,} source codes / {dict_reordered:,} dict codes reordered"
+        )
 
     char_table = build_char_code_table(valid_for_dict)
     explicit_extras, auto_words = load_extra_terms(EXTRA_TXT)

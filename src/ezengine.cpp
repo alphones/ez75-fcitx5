@@ -91,6 +91,23 @@ LearningOrder EzEngine::learningOrder() const {
     }
 }
 
+std::string EzEngine::lookupCharCode(const std::string &singleChar) const {
+    if (singleChar.empty()) {
+        return {};
+    }
+    auto it = reverseCache_.find(singleChar);
+    if (it != reverseCache_.end()) {
+        return it->second;
+    }
+    std::string code =
+        dict_.reverseLookup(singleChar, libime::PhraseFlag::None);
+    if (code.empty() || code[0] == '\\' || code.size() > 4) {
+        code.clear();
+    }
+    reverseCache_.emplace(singleChar, code);
+    return code;
+}
+
 bool EzEngine::loadDictionary(const std::string &path) {
     try {
         dict_.load(path.c_str(), libime::TableFormat::Binary);

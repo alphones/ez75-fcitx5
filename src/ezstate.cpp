@@ -1,5 +1,6 @@
 #include "ezstate.h"
 #include "ezengine.h"
+#include "ezradical.h"
 #include <fcitx-utils/keysym.h>
 #include <fcitx-utils/utf8.h>
 #include <fcitx/inputpanel.h>
@@ -108,93 +109,23 @@ bool EzState::isInputCode(uint32_t c) const {
     return dict && dict->isInputCode(c);
 }
 
-namespace {
-
-const char *radicalForCode(char c) {
-    switch (c) {
-    case '\\': return "的";
-    case ',':  return "／";
-    case '-':  return "ㄦ";
-    case '.':  return "＼";
-    case '/':  return "ㄥ";
-    case '0':  return "鳥";
-    case '1':  return "│";
-    case '2':  return "車";
-    case '3':  return "糸";
-    case '4':  return "言";
-    case '5':  return "貝";
-    case '6':  return "雨";
-    case '7':  return "ㄇ";
-    case '8':  return "八";
-    case '9':  return "耳";
-    case 'a':  return "日";
-    case 'b':  return "月";
-    case 'c':  return "金";
-    case 'd':  return "木";
-    case 'e':  return "水";
-    case 'f':  return "火";
-    case 'g':  return "土";
-    case 'h':  return "竹";
-    case 'i':  return "戈";
-    case 'j':  return "十";
-    case 'k':  return "大";
-    case 'l':  return "中";
-    case 'm':  return "一";
-    case 'n':  return "弓";
-    case 'o':  return "人";
-    case 'p':  return "心";
-    case 'q':  return "手";
-    case 'r':  return "口";
-    case 's':  return "尸";
-    case 't':  return "廾";
-    case 'u':  return "山";
-    case 'v':  return "女";
-    case 'w':  return "田";
-    case 'x':  return "又";
-    case 'y':  return "、";
-    case 'z':  return "Ｚ";
-    case '[':  return "匚";
-    case '`':  return "ㄏ";
-    case ']':  return "】";
-    case '=':  return "母";
-    case ';':  return "寸";
-    case '\'': return "Ｌ";
-    case '!':  return "！";
-    case '#':  return "＃";
-    case '?':  return "？";
-    case '$':  return "＄";
-    case '*':  return "＊";
-    case '^':  return "︿";
-    case '(':  return "（";
-    case ')':  return "）";
-    case '+':  return "＋";
-    case '{':  return "【";
-    case '}':  return "】";
-    case ':':  return "：";
-    case '<':  return "＜";
-    case '>':  return "＞";
-    case '@':  return "＠";
-    case '%':  return "％";
-    case '&':  return "＆";
-    case '_':  return "＿";
-    case '"':  return "”";
-    case '~':  return "～";
-    default:   return nullptr;
-    }
-}
-
-} // namespace
-
 void EzState::updatePreedit() {
     auto &inputPanel = ic_->inputPanel();
-    if (mode_ == EzMode::CODING && !code_.empty()) {
-        std::string hintText;
-        for (char c : code_) {
-            const char *r = radicalForCode(c);
-            if (r) {
-                hintText += r;
-            }
+    if (mode_ == EzMode::ENGLISH && !code_.empty()) {
+        Text preedit(code_);
+        preedit.setCursor(preedit.textLength());
+        if (ic_->capabilityFlags().test(CapabilityFlag::Preedit)) {
+            inputPanel.setClientPreedit(preedit);
+        } else {
+            inputPanel.setPreedit(preedit);
         }
+        inputPanel.setAuxDown(Text("英文模式（Enter/Space 送出，Esc 取消）"));
+        ic_->updatePreedit();
+        ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+        return;
+    }
+    if (mode_ == EzMode::CODING && !code_.empty()) {
+        std::string hintText = codeToRadicals(code_);
         Text preedit(hintText);
         preedit.setCursor(preedit.textLength());
         if (ic_->capabilityFlags().test(CapabilityFlag::Preedit)) {
@@ -213,6 +144,33 @@ void EzState::updatePreedit() {
         inputPanel.setClientPreedit(Text());
     }
     ic_->updatePreedit();
+}
+
+void EzState::updateRadicalHint() {
+    if (mode_ != EzMode::SHOWING || !*engine_->config().showRadicalHint) {
+        return;
+    }
+    auto &inputPanel = ic_->inputPanel();
+    auto cl = inputPanel.candidateList();
+    if (!cl || cl->size() <= 0) {
+        if (!inputPanel.auxDown().empty()) {
+            inputPanel.setAuxDown(Text());
+            ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+        }
+        return;
+    }
+    int idx = cl->cursorIndex();
+    if (idx < 0 || idx >= cl->size()) {
+        idx = 0;
+    }
+    const std::string &word =
+        static_cast<const EzCandidateWord *>(&cl->candidate(idx))->commitWord();
+    std::string hint = formatRadicalHint(
+        word, [this](const std::string &ch) {
+            return engine_->lookupCharCode(ch);
+        });
+    inputPanel.setAuxDown(hint.empty() ? Text() : Text(hint));
+    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
 }
 
 void EzState::clearNoMatchHint() {
@@ -257,6 +215,9 @@ bool EzState::showCandidates() {
         selectionKeys.begin(),
         selectionKeys.begin() + std::min<size_t>(pageSize, selectionKeys.size()));
 
+    bool showRadical = *engine_->config().showRadicalHint;
+    bool isBackslashLookup = code_.size() > 1 && code_[0] == '\\';
+
     auto candidateList = std::make_unique<CommonCandidateList>();
     for (const auto &m : matches) {
         Text text;
@@ -264,6 +225,14 @@ bool EzState::showCandidates() {
         if (m.code != code_) {
             text.append(" ");
             text.append(m.code);
+        }
+        if (showRadical && isBackslashLookup && utf8CharCount(m.word) == 1) {
+            std::string radCode = engine_->lookupCharCode(m.word);
+            if (!radCode.empty()) {
+                text.append(" [");
+                text.append(radCode);
+                text.append("]");
+            }
         }
         candidateList->append<EzCandidateWord>(engine_, code_, text, m.word);
     }
@@ -278,6 +247,9 @@ bool EzState::showCandidates() {
     inputPanel.setAuxDown(Text());
     inputPanel.setCandidateList(std::move(candidateList));
     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+    if (mode_ == EzMode::SHOWING) {
+        updateRadicalHint();
+    }
     return true;
 }
 
@@ -336,6 +308,65 @@ void EzState::keyEvent(KeyEvent &event) {
         return;
     }
 
+    // Temporary English mixed mode
+    if (mode_ == EzMode::ENGLISH) {
+        if (event.key().check(FcitxKey_Escape)) {
+            reset();
+            event.filterAndAccept();
+            return;
+        }
+        if (event.key().check(FcitxKey_BackSpace)) {
+            if (!code_.empty()) {
+                code_.pop_back();
+            }
+            if (code_.empty()) {
+                clearComposition();
+            } else {
+                updatePreedit();
+            }
+            event.filterAndAccept();
+            return;
+        }
+        if (event.key().check(FcitxKey_Return) ||
+            event.key().check(FcitxKey_KP_Enter)) {
+            if (!code_.empty()) {
+                ic_->commitString(code_);
+            }
+            reset();
+            event.filterAndAccept();
+            return;
+        }
+        if (event.key().check(FcitxKey_space) ||
+            event.key().check(FcitxKey_KP_Space)) {
+            ic_->commitString(code_ + " ");
+            reset();
+            event.filterAndAccept();
+            return;
+        }
+        if (isTempEnglishChar(chr)) {
+            code_.push_back(static_cast<char>(chr));
+            updatePreedit();
+            event.filterAndAccept();
+            return;
+        }
+        // Any other unhandled key commits the English buffer and passes through
+        if (!code_.empty()) {
+            ic_->commitString(code_);
+        }
+        reset();
+        return;
+    }
+
+    if (mode_ == EzMode::IDLE && *engine_->config().tempEnglishMode &&
+        isTempEnglishTrigger(chr)) {
+        clearContext();
+        code_.assign(1, static_cast<char>(chr));
+        mode_ = EzMode::ENGLISH;
+        updatePreedit();
+        event.filterAndAccept();
+        return;
+    }
+
     // Handle valid input characters (radical keys)
     if (chr && isInputCode(chr)) {
         auto str = utf8::UCS4ToUTF8(chr);
@@ -383,6 +414,7 @@ void EzState::keyEvent(KeyEvent &event) {
                 if (auto *movable = cl->toCursorMovable()) {
                     movable->nextCandidate();
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                    updateRadicalHint();
                 }
                 event.filterAndAccept();
                 return;
@@ -394,6 +426,7 @@ void EzState::keyEvent(KeyEvent &event) {
                 if (auto *movable = cl->toCursorMovable()) {
                     movable->prevCandidate();
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                    updateRadicalHint();
                 }
                 event.filterAndAccept();
                 return;
@@ -407,6 +440,7 @@ void EzState::keyEvent(KeyEvent &event) {
                         pageable->setPage(0);
                     }
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                    updateRadicalHint();
                 }
                 event.filterAndAccept();
                 return;
@@ -420,6 +454,7 @@ void EzState::keyEvent(KeyEvent &event) {
                         pageable->setPage(pageable->totalPages() - 1);
                     }
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                    updateRadicalHint();
                 }
                 event.filterAndAccept();
                 return;
@@ -433,6 +468,7 @@ void EzState::keyEvent(KeyEvent &event) {
             if (showCandidates()) {
                 mode_ = EzMode::SHOWING;
                 updatePreedit();
+                updateRadicalHint();
             } else if (*engine_->config().showNoMatchHint) {
                 ic_->inputPanel().setAuxDown(Text("無符合字詞"));
                 ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -451,6 +487,7 @@ void EzState::keyEvent(KeyEvent &event) {
                         pageable->setPage(0);
                     }
                     ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+                    updateRadicalHint();
                 }
             }
             event.filterAndAccept();
@@ -488,6 +525,7 @@ void EzState::keyEvent(KeyEvent &event) {
         }
         if (mode_ == EzMode::SHOWING) {
             mode_ = EzMode::CODING;
+            clearNoMatchHint();
             if (!*engine_->config().livePreview) {
                 ic_->inputPanel().setCandidateList(nullptr);
                 ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
