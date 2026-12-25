@@ -82,5 +82,5 @@ else
 fi
 
 echo ""
-echo "Done! Open fcitx5 config -> add '輕鬆2017詞音加強版'"
+echo "Done! Open fcitx5 config -> add '輕鬆輸入法2027'"
 echo "Backups saved to: $BACKUP"
