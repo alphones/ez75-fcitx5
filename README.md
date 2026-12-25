@@ -26,7 +26,10 @@ sudo ./deploy.sh
 ├── ez75table.conf          # addon 設定
 ├── ez75table.so            # 輸入法 engine plugin（編譯產物）
 ├── ez75-ov-ori.main.dict   # 主字典檔
-├── ez75-merged.txt.gz      # 合併字典來源檔（壓縮）
+├── ez75-merged.txt.gz      # 清理後的合併字典來源檔（壓縮）
+├── ez75-modern-extra.txt   # 台灣現代詞彙、現行行政區與標點補充表
+├── scripts/
+│   └── build_dict.py       # 清理雜訊、自動產碼並編譯 main.dict
 ├── icons/                  # 輸入法圖示
 ├── src/                    # 原始碼 (C++)
 │   ├── ezengine.cpp/h
@@ -47,6 +50,14 @@ sudo apt install cmake libboost-dev libfcitx5core-dev libimecore-dev libimetable
 ```bash
 cmake -B build && cmake --build build
 cp build/ez75table.so .
+```
+
+## 重建字典檔
+
+編輯 `ez75-modern-extra.txt` 後，執行腳本清理雜訊、自動產碼並重新編譯 `ez75-ov-ori.main.dict`：
+
+```bash
+python3 scripts/build_dict.py
 ```
 
 ## License
