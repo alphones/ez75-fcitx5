@@ -32,6 +32,18 @@ EzEngine::EzEngine(Instance *instance)
         FCITX_ERROR() << "Failed to load dictionary: " << dictPath;
     }
 
+    auto zhuyinDictPath = stringutils::joinPath(
+        FCITX_INSTALL_PKGDATADIR, "table", "ez75-zhuyin.dict");
+    if (fs::isreg(zhuyinDictPath)) {
+        try {
+            zhuyinDict_.load(zhuyinDictPath.c_str(), libime::TableFormat::Binary);
+            zhuyinLoaded_ = true;
+        } catch (const std::exception &e) {
+            FCITX_WARN() << "Failed to load zhuyin dictionary " << zhuyinDictPath
+                         << ": " << e.what();
+        }
+    }
+
     auto userTableDir = stringutils::joinPath(
         StandardPath::global().userDirectory(StandardPath::Type::PkgData),
         "table");

@@ -30,6 +30,7 @@ mkdir -p "$BACKUP"
 [ -f $PKGDATADIR/addon/ez75table.conf ] && mv $PKGDATADIR/addon/ez75table.conf $BACKUP/
 [ -f $PKGDATADIR/inputmethod/ez75.conf ] && mv $PKGDATADIR/inputmethod/ez75.conf $BACKUP/
 [ -f $TABLEDIR/ez75-ov-ori.main.dict ] && mv $TABLEDIR/ez75-ov-ori.main.dict $BACKUP/
+[ -f $TABLEDIR/ez75-zhuyin.dict ] && mv $TABLEDIR/ez75-zhuyin.dict $BACKUP/
 
 mkdir -p "$PKGDATADIR/addon" "$PKGDATADIR/inputmethod" "$TABLEDIR"
 
@@ -37,6 +38,7 @@ cp "$DIR/ez75table.so" $LIBDIR/
 cp "$DIR/ez75table.conf" $PKGDATADIR/addon/
 cp "$DIR/ez75.conf" $PKGDATADIR/inputmethod/
 cp "$DIR/ez75-ov-ori.main.dict" $TABLEDIR/
+[ -f "$DIR/ez75-zhuyin.dict" ] && cp "$DIR/ez75-zhuyin.dict" $TABLEDIR/
 
 # Install icons
 ICONDIR=/usr/share/icons/hicolor

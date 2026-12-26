@@ -125,7 +125,10 @@ void EzState::updatePreedit() {
         return;
     }
     if (mode_ == EzMode::CODING && !code_.empty()) {
-        std::string hintText = codeToRadicals(code_);
+        std::string hintText =
+            (code_.size() > 1 && code_[0] == '\\')
+                ? codeToZhuyin(code_)
+                : codeToRadicals(code_);
         Text preedit(hintText);
         preedit.setCursor(preedit.textLength());
         if (ic_->capabilityFlags().test(CapabilityFlag::Preedit)) {
@@ -202,6 +205,27 @@ bool EzState::showCandidates() {
             return true;
         });
 
+    bool isBackslashLookup = code_.size() > 1 && code_[0] == '\\';
+    if (isBackslashLookup) {
+        if (auto *zdict = engine_->zhuyinDictionary()) {
+            uint32_t baseOffset = 0;
+            for (const auto &m : matches) {
+                if (m.dictIndex + 1 > baseOffset) {
+                    baseOffset = m.dictIndex + 1;
+                }
+            }
+            zdict->matchWords(code_, libime::TableMatchMode::Exact,
+                [&matches, baseOffset](std::string_view code,
+                                       std::string_view word,
+                                       uint32_t index,
+                                       libime::PhraseFlag) {
+                    matches.push_back({std::string(code), std::string(word),
+                                       baseOffset + index, 2});
+                    return true;
+                });
+        }
+    }
+
     if (matches.empty()) {
         return false;
     }
@@ -216,7 +240,6 @@ bool EzState::showCandidates() {
         selectionKeys.begin() + std::min<size_t>(pageSize, selectionKeys.size()));
 
     bool showRadical = *engine_->config().showRadicalHint;
-    bool isBackslashLookup = code_.size() > 1 && code_[0] == '\\';
 
     auto candidateList = std::make_unique<CommonCandidateList>();
     for (const auto &m : matches) {

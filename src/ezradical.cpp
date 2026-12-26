@@ -149,6 +149,67 @@ std::string codeToRadicals(std::string_view code) {
     return result;
 }
 
+const char *zhuyinForKey(char c) {
+    switch (c) {
+    case '1': return "ㄅ";
+    case 'q': return "ㄆ";
+    case 'a': return "ㄇ";
+    case 'z': return "ㄈ";
+    case '2': return "ㄉ";
+    case 'w': return "ㄊ";
+    case 's': return "ㄋ";
+    case 'x': return "ㄌ";
+    case 'e': return "ㄍ";
+    case 'd': return "ㄎ";
+    case 'c': return "ㄏ";
+    case 'r': return "ㄐ";
+    case 'f': return "ㄑ";
+    case 'v': return "ㄒ";
+    case '5': return "ㄓ";
+    case 't': return "ㄔ";
+    case 'g': return "ㄕ";
+    case 'b': return "ㄖ";
+    case 'y': return "ㄗ";
+    case 'h': return "ㄘ";
+    case 'n': return "ㄙ";
+    case 'u': return "ㄧ";
+    case 'j': return "ㄨ";
+    case 'm': return "ㄩ";
+    case '8': return "ㄚ";
+    case 'i': return "ㄛ";
+    case 'k': return "ㄜ";
+    case ',': return "ㄝ";
+    case '9': return "ㄞ";
+    case 'o': return "ㄟ";
+    case 'l': return "ㄠ";
+    case '.': return "ㄡ";
+    case '0': return "ㄢ";
+    case 'p': return "ㄣ";
+    case ';': return "ㄤ";
+    case '/': return "ㄥ";
+    case '-': return "ㄦ";
+    case '6': return "ˊ";
+    case '3': return "ˇ";
+    case '4': return "ˋ";
+    case '7': return "˙";
+    default:  return nullptr;
+    }
+}
+
+std::string codeToZhuyin(std::string_view code) {
+    std::string result = "詞音：";
+    size_t start = (!code.empty() && code[0] == '\\') ? 1 : 0;
+    for (size_t i = start; i < code.size(); ++i) {
+        const char *z = zhuyinForKey(code[i]);
+        if (z) {
+            result += z;
+        } else {
+            result.push_back(code[i]);
+        }
+    }
+    return result;
+}
+
 bool isTempEnglishTrigger(uint32_t chr) {
     return chr >= 'A' && chr <= 'Z';
 }

@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 using fcitx::codeToRadicals;
+using fcitx::codeToZhuyin;
 using fcitx::formatRadicalHint;
 using fcitx::isTempEnglishChar;
 using fcitx::isTempEnglishTrigger;
@@ -68,12 +69,22 @@ void testFormatRadicalHint() {
     assert(formatRadicalHint("未知", lookup).empty());
 }
 
+void testCodeToZhuyin() {
+    assert(codeToZhuyin("\\2u04") == "詞音：ㄉㄧㄢˋ");
+    assert(codeToZhuyin("\\cl3") == "詞音：ㄏㄠˇ");
+    assert(codeToZhuyin("\\11x") == "詞音：ㄅㄅㄌ");
+    assert(codeToZhuyin("\\g4") == "詞音：ㄕˋ");
+    assert(codeToZhuyin("\\2k7") == "詞音：ㄉㄜ˙");
+    assert(codeToZhuyin("\\-4") == "詞音：ㄦˋ");
+}
+
 } // namespace
 
 int main() {
     testRadicalMapping();
     testTempEnglishHelpers();
     testFormatRadicalHint();
+    testCodeToZhuyin();
     std::cout << "All ez75 Phase 3 radical unit tests passed.\n";
     return 0;
 }

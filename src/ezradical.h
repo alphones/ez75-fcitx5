@@ -12,6 +12,9 @@ namespace fcitx {
 const char *radicalForCode(char c);
 std::string codeToRadicals(std::string_view code);
 
+const char *zhuyinForKey(char c);
+std::string codeToZhuyin(std::string_view code);
+
 bool isTempEnglishTrigger(uint32_t chr);
 bool isTempEnglishChar(uint32_t chr);
 

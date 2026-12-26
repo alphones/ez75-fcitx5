@@ -34,10 +34,12 @@ sudo ./deploy.sh
 ├── ez75table.conf          # addon 設定
 ├── ez75table.so            # 輸入法 engine plugin（編譯產物）
 ├── ez75-ov-ori.main.dict   # 主字典檔
+├── ez75-zhuyin.dict        # 單字注音反查字典（詞音模式 \ + 注音）
 ├── ez75-merged.txt.gz      # 清理後的合併字典來源檔（壓縮）
 ├── ez75-modern-extra.txt   # 台灣現代詞彙、現行行政區與標點補充表
 ├── scripts/
-│   └── build_dict.py       # 清理雜訊、自動產碼並編譯 main.dict
+│   ├── build_dict.py       # 清理雜訊、自動產碼並編譯 main.dict
+│   └── build_zhuyin_dict.py # 由 libchewing3 產生單字注音反查字典
 ├── icons/                  # 輸入法圖示
 ├── src/                    # 原始碼 (C++)
 │   ├── ezconfig.h          # fcitx5 設定定義
