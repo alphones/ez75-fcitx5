@@ -32,17 +32,8 @@ EzEngine::EzEngine(Instance *instance)
         FCITX_ERROR() << "Failed to load dictionary: " << dictPath;
     }
 
-    auto zhuyinDictPath = stringutils::joinPath(
+    zhuyinDictPath_ = stringutils::joinPath(
         FCITX_INSTALL_PKGDATADIR, "table", "ez75-zhuyin.dict");
-    if (fs::isreg(zhuyinDictPath)) {
-        try {
-            zhuyinDict_.load(zhuyinDictPath.c_str(), libime::TableFormat::Binary);
-            zhuyinLoaded_ = true;
-        } catch (const std::exception &e) {
-            FCITX_WARN() << "Failed to load zhuyin dictionary " << zhuyinDictPath
-                         << ": " << e.what();
-        }
-    }
 
     auto userTableDir = stringutils::joinPath(
         StandardPath::global().userDirectory(StandardPath::Type::PkgData),
@@ -101,6 +92,23 @@ LearningOrder EzEngine::learningOrder() const {
     default:
         return LearningOrder::MRU;
     }
+}
+
+const libime::TableBasedDictionary *EzEngine::zhuyinDictionary() const {
+    if (!zhuyinLoadAttempted_) {
+        zhuyinLoadAttempted_ = true;
+        if (fs::isreg(zhuyinDictPath_)) {
+            try {
+                zhuyinDict_.load(zhuyinDictPath_.c_str(),
+                                 libime::TableFormat::Binary);
+                zhuyinLoaded_ = true;
+            } catch (const std::exception &e) {
+                FCITX_WARN() << "Failed to load zhuyin dictionary "
+                             << zhuyinDictPath_ << ": " << e.what();
+            }
+        }
+    }
+    return zhuyinLoaded_ ? &zhuyinDict_ : nullptr;
 }
 
 std::string EzEngine::lookupCharCode(const std::string &singleChar) const {

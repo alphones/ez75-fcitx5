@@ -184,7 +184,7 @@ void EzState::clearNoMatchHint() {
     }
 }
 
-bool EzState::showCandidates() {
+bool EzState::showCandidates(bool updateHint) {
     auto *dict = engine_->dictionary();
     if (!dict || code_.empty()) {
         return false;
@@ -221,6 +221,26 @@ bool EzState::showCandidates() {
                                        libime::PhraseFlag) {
                     matches.push_back({std::string(code), std::string(word),
                                        baseOffset + index, 2});
+                    return true;
+                });
+        }
+    }
+
+    // Dynamic phrase-slice fallback (replaces ~435k static redundant slice entries)
+    if (matches.empty()) {
+        size_t pos1Based = 0;
+        auto prefixes = phraseSlicePrefixes(code_, pos1Based);
+        uint32_t seq = 0;
+        for (const auto &prefix : prefixes) {
+            dict->matchWords(prefix, libime::TableMatchMode::Exact,
+                [&](std::string_view, std::string_view word, uint32_t,
+                    libime::PhraseFlag) {
+                    if (utf8CharCount(word) >= 2) {
+                        std::string ch = utf8CharAt(word, pos1Based - 1);
+                        if (!ch.empty()) {
+                            matches.push_back({code_, std::move(ch), seq++, 2});
+                        }
+                    }
                     return true;
                 });
         }
@@ -267,12 +287,18 @@ bool EzState::showCandidates() {
     candidateList->setGlobalCursorIndex(0);
 
     auto &inputPanel = ic_->inputPanel();
-    inputPanel.setAuxDown(Text());
-    inputPanel.setCandidateList(std::move(candidateList));
-    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
-    if (mode_ == EzMode::SHOWING) {
-        updateRadicalHint();
+    if ((updateHint || mode_ == EzMode::SHOWING) && showRadical) {
+        std::string hint = formatRadicalHint(
+            matches[0].word, [this](const std::string &ch) {
+                return engine_->lookupCharCode(ch);
+            });
+        inputPanel.setAuxDown(hint.empty() ? Text() : Text(hint));
+    } else {
+        inputPanel.setAuxDown(Text());
     }
+    inputPanel.setCandidateList(std::move(candidateList));
+    // Single coalesced UI redraw for candidates + radical hint
+    ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
     return true;
 }
 
@@ -488,10 +514,9 @@ void EzState::keyEvent(KeyEvent &event) {
     // Space key
     if (event.key().check(FcitxKey_space) || event.key().check(FcitxKey_KP_Space)) {
         if (mode_ == EzMode::CODING) {
-            if (showCandidates()) {
+            if (showCandidates(true)) {
                 mode_ = EzMode::SHOWING;
                 updatePreedit();
-                updateRadicalHint();
             } else if (*engine_->config().showNoMatchHint) {
                 ic_->inputPanel().setAuxDown(Text("無符合字詞"));
                 ic_->updateUserInterface(UserInterfaceComponent::InputPanel);

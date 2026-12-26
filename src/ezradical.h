@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fcitx {
 
@@ -17,6 +18,10 @@ std::string codeToZhuyin(std::string_view code);
 
 bool isTempEnglishTrigger(uint32_t chr);
 bool isTempEnglishChar(uint32_t chr);
+
+std::string utf8CharAt(std::string_view text, size_t index0Based);
+std::vector<std::string> phraseSlicePrefixes(std::string_view code,
+                                             size_t &outPos1Based);
 
 std::string formatRadicalHint(
     std::string_view word,

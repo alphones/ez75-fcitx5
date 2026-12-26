@@ -297,6 +297,27 @@ void testDuplicateCandidateDeduplication() {
     assert(ctx[1].word == "下");
 }
 
+void testPruningCap() {
+    EzLearningStore store;
+    // Insert 6 unigrams: "a" (count=5), "b" (count=1, oldest), "c".."f" (count=1, newer)
+    store.recordSelection("k", "b"); // count=1, seq=1 (should be evicted)
+    for (int i = 0; i < 5; ++i) {
+        store.recordSelection("k", "a"); // count=5
+    }
+    store.recordSelection("k", "c");
+    store.recordSelection("k", "d");
+    store.recordSelection("k", "e");
+    store.recordSelection("k", "f");
+    assert(store.size() == 6);
+
+    // Prune maxUnigrams=5 => keeps target 4 (5*4/5=4)
+    store.pruneTo(5, 100);
+    assert(store.size() == 4);
+    assert(store.lookup("k", "a").has_value());  // highest frequency kept
+    assert(!store.lookup("k", "b").has_value()); // oldest low-count evicted
+    assert(store.lookup("k", "f").has_value());  // most recent kept
+}
+
 } // namespace
 
 int main() {
@@ -307,6 +328,7 @@ int main() {
     testFlushThresholdAndFullPersistence();
     testLegacyPhase1FormatAndCorruptLines();
     testDuplicateCandidateDeduplication();
+    testPruningCap();
     std::cout << "All ez75 Phase 2 learning unit tests passed.\n";
     return 0;
 }

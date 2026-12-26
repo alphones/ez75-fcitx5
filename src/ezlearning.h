@@ -44,6 +44,9 @@ std::string buildEzPhraseCode(const std::vector<CommittedAtom> &atoms,
 
 class EzLearningStore {
 public:
+    static constexpr size_t kMaxUnigrams = 10000;
+    static constexpr size_t kMaxBigrams = 20000;
+
     bool load(const std::string &path);
     bool save(const std::string &path);
 
@@ -53,11 +56,12 @@ public:
         const std::vector<CommittedAtom> &recentAtoms, int threshold,
         const std::function<bool(const std::string &code,
                                  const std::string &phrase)> &alreadyExistsFn);
+    void pruneTo(size_t maxUnigrams, size_t maxBigrams);
 
     bool shouldFlush(size_t batchThreshold = 20) const;
     bool isDirty() const { return dirty_; }
-    size_t size() const { return stats_.size(); }
-    size_t bigramSize() const { return bigrams_.size(); }
+    size_t size() const { return totalUnigrams_; }
+    size_t bigramSize() const { return totalBigrams_; }
     const std::vector<AutoPhraseEntry> &autoPhrases() const {
         return autoPhrases_;
     }
@@ -74,11 +78,22 @@ public:
                         bool useContext = false) const;
 
 private:
+    using InnerMap = std::unordered_map<std::string, LearningStats>;
+    using NestedMap = std::unordered_map<std::string, InnerMap>;
+
     static std::string makeKey(const std::string &first,
                                const std::string &second);
+    static void upsertNested(NestedMap &map, size_t &totalCount,
+                             const std::string &outer,
+                             const std::string &inner,
+                             const LearningStats &stats);
+    static void pruneNested(NestedMap &map, size_t &totalCount,
+                            size_t maxEntries);
 
-    std::unordered_map<std::string, LearningStats> stats_;
-    std::unordered_map<std::string, LearningStats> bigrams_;
+    NestedMap stats_;
+    NestedMap bigrams_;
+    size_t totalUnigrams_ = 0;
+    size_t totalBigrams_ = 0;
     std::unordered_map<std::string, int> autoPhraseObs_;
     std::vector<AutoPhraseEntry> autoPhrases_;
     std::unordered_set<std::string> autoPhraseSet_;

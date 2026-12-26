@@ -11,7 +11,9 @@ using fcitx::codeToZhuyin;
 using fcitx::formatRadicalHint;
 using fcitx::isTempEnglishChar;
 using fcitx::isTempEnglishTrigger;
+using fcitx::phraseSlicePrefixes;
 using fcitx::radicalForCode;
+using fcitx::utf8CharAt;
 
 namespace {
 
@@ -78,6 +80,29 @@ void testCodeToZhuyin() {
     assert(codeToZhuyin("\\-4") == "詞音：ㄦˋ");
 }
 
+void testPhraseSliceHelpers() {
+    assert(utf8CharAt("耳鼻喉科", 0) == "耳");
+    assert(utf8CharAt("耳鼻喉科", 1) == "鼻");
+    assert(utf8CharAt("比利時", 2) == "時");
+    assert(utf8CharAt("比利時", 3).empty());
+
+    size_t pos = 0;
+    auto p1 = phraseSlicePrefixes("\\-1cd2", pos);
+    assert(pos == 2 && p1.size() == 1 && p1[0] == "\\-1cd");
+
+    auto p2 = phraseSlicePrefixes("\\--1\\3", pos);
+    assert(pos == 3 && p2.size() == 2 && p2[0] == "\\--1\\" && p2[1] == "\\--1");
+
+    auto p3 = phraseSlicePrefixes("',a`2", pos);
+    assert(pos == 2 && p3.size() == 2 && p3[0] == "',a`" && p3[1] == "',a");
+
+    auto p4 = phraseSlicePrefixes("ab1", pos);
+    assert(pos == 0 && p4.empty());
+
+    auto p5 = phraseSlicePrefixes("abcd0", pos);
+    assert(pos == 0 && p5.empty());
+}
+
 } // namespace
 
 int main() {
@@ -85,6 +110,7 @@ int main() {
     testTempEnglishHelpers();
     testFormatRadicalHint();
     testCodeToZhuyin();
+    testPhraseSliceHelpers();
     std::cout << "All ez75 Phase 3 radical unit tests passed.\n";
     return 0;
 }

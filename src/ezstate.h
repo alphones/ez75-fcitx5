@@ -47,7 +47,7 @@ public:
 private:
     void updatePreedit();
     void updateRadicalHint();
-    bool showCandidates();
+    bool showCandidates(bool updateHint = false);
     void selectCandidate(int idx);
     void selectHighlightedCandidate();
     void clearNoMatchHint();

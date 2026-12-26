@@ -34,9 +34,7 @@ public:
 
     Instance *instance() { return instance_; }
     const libime::TableBasedDictionary *dictionary() const { return &dict_; }
-    const libime::TableBasedDictionary *zhuyinDictionary() const {
-        return zhuyinLoaded_ ? &zhuyinDict_ : nullptr;
-    }
+    const libime::TableBasedDictionary *zhuyinDictionary() const;
     FactoryFor<EzState> &factory() { return factory_; }
     const EzConfig &config() const { return config_; }
     const EzLearningStore &learningStore() const { return learningStore_; }
@@ -52,8 +50,10 @@ private:
 
     Instance *instance_;
     libime::TableBasedDictionary dict_;
-    libime::TableBasedDictionary zhuyinDict_;
-    bool zhuyinLoaded_ = false;
+    mutable libime::TableBasedDictionary zhuyinDict_;
+    std::string zhuyinDictPath_;
+    mutable bool zhuyinLoadAttempted_ = false;
+    mutable bool zhuyinLoaded_ = false;
     FactoryFor<EzState> factory_;
     EzConfig config_;
     EzLearningStore learningStore_;

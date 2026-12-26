@@ -218,6 +218,48 @@ bool isTempEnglishChar(uint32_t chr) {
     return chr >= 0x21 && chr <= 0x7E;
 }
 
+std::string utf8CharAt(std::string_view text, size_t index0Based) {
+    size_t pos = 0;
+    size_t cur = 0;
+    uint32_t cp = 0;
+    size_t charLen = 0;
+    while (pos < text.size()) {
+        if (!decodeNextUtf8(text, pos, cp, charLen)) {
+            return {};
+        }
+        if (cur == index0Based) {
+            return std::string(text.substr(pos, charLen));
+        }
+        pos += charLen;
+        ++cur;
+    }
+    return {};
+}
+
+std::vector<std::string> phraseSlicePrefixes(std::string_view code,
+                                             size_t &outPos1Based) {
+    outPos1Based = 0;
+    if (code.size() < 4) {
+        return {};
+    }
+    char last = code.back();
+    if (last < '1' || last > '9') {
+        return {};
+    }
+    outPos1Based = static_cast<size_t>(last - '0');
+    std::vector<std::string> prefixes;
+    prefixes.reserve(2);
+    prefixes.emplace_back(code.substr(0, code.size() - 1));
+    if (code.size() >= 5) {
+        char prev = code[code.size() - 2];
+        if ((code[0] == '\\' && prev == '\\') ||
+            (code[0] != '\\' && prev == '`')) {
+            prefixes.emplace_back(code.substr(0, code.size() - 2));
+        }
+    }
+    return prefixes;
+}
+
 std::string formatRadicalHint(
     std::string_view word,
     const std::function<std::string(const std::string &singleChar)>

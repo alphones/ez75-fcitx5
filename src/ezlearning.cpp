@@ -87,36 +87,6 @@ std::vector<std::string_view> splitTabs(std::string_view line) {
     return parts;
 }
 
-bool parseStatsEntry(std::string_view first, std::string_view second,
-                     std::string_view countStr, std::string_view seqStr,
-                     std::unordered_map<std::string, LearningStats> &target,
-                     uint64_t &seqCounter) {
-    if (first.empty() || second.empty()) {
-        return false;
-    }
-    try {
-        unsigned long countVal = std::stoul(std::string(countStr));
-        unsigned long long seqVal = std::stoull(std::string(seqStr));
-        if (countVal > std::numeric_limits<uint32_t>::max()) {
-            countVal = std::numeric_limits<uint32_t>::max();
-        }
-        LearningStats s{static_cast<uint32_t>(countVal),
-                        static_cast<uint64_t>(seqVal)};
-        std::string key;
-        key.reserve(first.size() + 1 + second.size());
-        key.append(first);
-        key.push_back('\t');
-        key.append(second);
-        target[std::move(key)] = s;
-        if (s.lastUsedSeq > seqCounter) {
-            seqCounter = s.lastUsedSeq;
-        }
-        return true;
-    } catch (const std::exception &) {
-        return false;
-    }
-}
-
 } // namespace
 
 size_t utf8CharCount(std::string_view utf8Text) {
@@ -180,10 +150,77 @@ std::string EzLearningStore::makeKey(const std::string &first,
     return key;
 }
 
+void EzLearningStore::upsertNested(NestedMap &map, size_t &totalCount,
+                                   const std::string &outer,
+                                   const std::string &inner,
+                                   const LearningStats &stats) {
+    auto &bucket = map[outer];
+    auto [it, inserted] = bucket.emplace(inner, stats);
+    if (inserted) {
+        ++totalCount;
+    } else {
+        it->second = stats;
+    }
+}
+
+void EzLearningStore::pruneNested(NestedMap &map, size_t &totalCount,
+                                  size_t maxEntries) {
+    if (totalCount <= maxEntries) {
+        return;
+    }
+    size_t target = (maxEntries * 4) / 5;
+    size_t removeCount = totalCount - target;
+
+    struct EntryRef {
+        std::string outer;
+        std::string inner;
+        uint32_t count;
+        uint64_t lastUsedSeq;
+    };
+    std::vector<EntryRef> refs;
+    refs.reserve(totalCount);
+    for (const auto &[outer, bucket] : map) {
+        for (const auto &[inner, s] : bucket) {
+            refs.push_back({outer, inner, s.count, s.lastUsedSeq});
+        }
+    }
+    std::nth_element(refs.begin(), refs.begin() + removeCount, refs.end(),
+                     [](const EntryRef &a, const EntryRef &b) {
+                         if (a.count != b.count) {
+                             return a.count < b.count;
+                         }
+                         return a.lastUsedSeq < b.lastUsedSeq;
+                     });
+    for (size_t i = 0; i < removeCount; ++i) {
+        auto oit = map.find(refs[i].outer);
+        if (oit != map.end()) {
+            if (oit->second.erase(refs[i].inner) > 0) {
+                --totalCount;
+            }
+            if (oit->second.empty()) {
+                map.erase(oit);
+            }
+        }
+    }
+}
+
+void EzLearningStore::pruneTo(size_t maxUnigrams, size_t maxBigrams) {
+    if (totalUnigrams_ > maxUnigrams) {
+        pruneNested(stats_, totalUnigrams_, maxUnigrams);
+        dirty_ = true;
+    }
+    if (totalBigrams_ > maxBigrams) {
+        pruneNested(bigrams_, totalBigrams_, maxBigrams);
+        dirty_ = true;
+    }
+}
+
 bool EzLearningStore::load(const std::string &path) {
     namespace fs = std::filesystem;
     stats_.clear();
     bigrams_.clear();
+    totalUnigrams_ = 0;
+    totalBigrams_ = 0;
     autoPhraseObs_.clear();
     autoPhrases_.clear();
     autoPhraseSet_.clear();
@@ -201,6 +238,30 @@ bool EzLearningStore::load(const std::string &path) {
         return false;
     }
 
+    auto parseAndInsert = [&](std::string_view first, std::string_view second,
+                              std::string_view countStr,
+                              std::string_view seqStr, NestedMap &target,
+                              size_t &counter) {
+        if (first.empty() || second.empty()) {
+            return;
+        }
+        try {
+            unsigned long countVal = std::stoul(std::string(countStr));
+            unsigned long long seqVal = std::stoull(std::string(seqStr));
+            if (countVal > std::numeric_limits<uint32_t>::max()) {
+                countVal = std::numeric_limits<uint32_t>::max();
+            }
+            LearningStats s{static_cast<uint32_t>(countVal),
+                            static_cast<uint64_t>(seqVal)};
+            upsertNested(target, counter, std::string(first),
+                         std::string(second), s);
+            if (s.lastUsedSeq > seqCounter_) {
+                seqCounter_ = s.lastUsedSeq;
+            }
+        } catch (const std::exception &) {
+        }
+    };
+
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') {
@@ -211,11 +272,11 @@ bool EzLearningStore::load(const std::string &path) {
         }
         auto parts = splitTabs(line);
         if (parts.size() == 5 && parts[0] == "U") {
-            parseStatsEntry(parts[1], parts[2], parts[3], parts[4], stats_,
-                            seqCounter_);
+            parseAndInsert(parts[1], parts[2], parts[3], parts[4], stats_,
+                           totalUnigrams_);
         } else if (parts.size() == 5 && parts[0] == "B") {
-            parseStatsEntry(parts[1], parts[2], parts[3], parts[4], bigrams_,
-                            seqCounter_);
+            parseAndInsert(parts[1], parts[2], parts[3], parts[4], bigrams_,
+                           totalBigrams_);
         } else if (parts.size() == 3 && parts[0] == "P") {
             std::string code(parts[1]);
             std::string phrase(parts[2]);
@@ -227,8 +288,8 @@ bool EzLearningStore::load(const std::string &path) {
             }
         } else if (parts.size() == 4) {
             // Backward compatibility with Phase 1 4-column TSV format
-            parseStatsEntry(parts[0], parts[1], parts[2], parts[3], stats_,
-                            seqCounter_);
+            parseAndInsert(parts[0], parts[1], parts[2], parts[3], stats_,
+                           totalUnigrams_);
         }
     }
 
@@ -238,6 +299,13 @@ bool EzLearningStore::load(const std::string &path) {
 bool EzLearningStore::save(const std::string &path) {
     if (!dirty_) {
         return true;
+    }
+
+    if (totalUnigrams_ > kMaxUnigrams) {
+        pruneNested(stats_, totalUnigrams_, kMaxUnigrams);
+    }
+    if (totalBigrams_ > kMaxBigrams) {
+        pruneNested(bigrams_, totalBigrams_, kMaxBigrams);
     }
 
     namespace fs = std::filesystem;
@@ -256,13 +324,17 @@ bool EzLearningStore::save(const std::string &path) {
         if (!out.is_open()) {
             return false;
         }
-        for (const auto &[key, s] : stats_) {
-            out << "U\t" << key << '\t' << s.count << '\t' << s.lastUsedSeq
-                << '\n';
+        for (const auto &[code, bucket] : stats_) {
+            for (const auto &[word, s] : bucket) {
+                out << "U\t" << code << '\t' << word << '\t' << s.count << '\t'
+                    << s.lastUsedSeq << '\n';
+            }
         }
-        for (const auto &[key, s] : bigrams_) {
-            out << "B\t" << key << '\t' << s.count << '\t' << s.lastUsedSeq
-                << '\n';
+        for (const auto &[prev, bucket] : bigrams_) {
+            for (const auto &[cur, s] : bucket) {
+                out << "B\t" << prev << '\t' << cur << '\t' << s.count << '\t'
+                    << s.lastUsedSeq << '\n';
+            }
         }
         for (const auto &ap : autoPhrases_) {
             out << "P\t" << ap.code << '\t' << ap.phrase << '\n';
@@ -292,11 +364,16 @@ void EzLearningStore::recordSelection(const std::string &code,
         return;
     }
     ++seqCounter_;
-    auto &s = stats_[makeKey(code, word)];
-    if (s.count < std::numeric_limits<uint32_t>::max()) {
-        ++s.count;
+    auto &bucket = stats_[code];
+    auto [it, inserted] = bucket.emplace(word, LearningStats{1, seqCounter_});
+    if (inserted) {
+        ++totalUnigrams_;
+    } else {
+        if (it->second.count < std::numeric_limits<uint32_t>::max()) {
+            ++it->second.count;
+        }
+        it->second.lastUsedSeq = seqCounter_;
     }
-    s.lastUsedSeq = seqCounter_;
     dirty_ = true;
     ++pendingWrites_;
 }
@@ -307,11 +384,16 @@ void EzLearningStore::recordContext(const std::string &prevWord,
         return;
     }
     ++seqCounter_;
-    auto &s = bigrams_[makeKey(prevWord, curWord)];
-    if (s.count < std::numeric_limits<uint32_t>::max()) {
-        ++s.count;
+    auto &bucket = bigrams_[prevWord];
+    auto [it, inserted] = bucket.emplace(curWord, LearningStats{1, seqCounter_});
+    if (inserted) {
+        ++totalBigrams_;
+    } else {
+        if (it->second.count < std::numeric_limits<uint32_t>::max()) {
+            ++it->second.count;
+        }
+        it->second.lastUsedSeq = seqCounter_;
     }
-    s.lastUsedSeq = seqCounter_;
     dirty_ = true;
     ++pendingWrites_;
 }
@@ -374,21 +456,29 @@ bool EzLearningStore::shouldFlush(size_t batchThreshold) const {
 std::optional<LearningStats>
 EzLearningStore::lookup(const std::string &code,
                         const std::string &word) const {
-    auto it = stats_.find(makeKey(code, word));
-    if (it == stats_.end()) {
+    auto oit = stats_.find(code);
+    if (oit == stats_.end()) {
         return std::nullopt;
     }
-    return it->second;
+    auto iit = oit->second.find(word);
+    if (iit == oit->second.end()) {
+        return std::nullopt;
+    }
+    return iit->second;
 }
 
 std::optional<LearningStats>
 EzLearningStore::lookupContext(const std::string &prevWord,
                                const std::string &curWord) const {
-    auto it = bigrams_.find(makeKey(prevWord, curWord));
-    if (it == bigrams_.end()) {
+    auto oit = bigrams_.find(prevWord);
+    if (oit == bigrams_.end()) {
         return std::nullopt;
     }
-    return it->second;
+    auto iit = oit->second.find(curWord);
+    if (iit == oit->second.end()) {
+        return std::nullopt;
+    }
+    return iit->second;
 }
 
 void EzLearningStore::sortCandidates(const std::string &code,
@@ -433,6 +523,22 @@ void EzLearningStore::sortCandidates(const std::string &code,
         return;
     }
 
+    // Single outer-table lookup per query: zero heap allocations in the inner loop
+    const InnerMap *biBucket = nullptr;
+    if (useContext && !prevWord.empty()) {
+        auto bit = bigrams_.find(prevWord);
+        if (bit != bigrams_.end()) {
+            biBucket = &bit->second;
+        }
+    }
+    const InnerMap *uniBucket = nullptr;
+    if (!code.empty()) {
+        auto uit = stats_.find(code);
+        if (uit != stats_.end()) {
+            uniBucket = &uit->second;
+        }
+    }
+
     struct Ranked {
         CandidateRankItem item;
         int tier;
@@ -447,20 +553,30 @@ void EzLearningStore::sortCandidates(const std::string &code,
             ranked.push_back({std::move(it), 0, 0, 0});
             continue;
         }
-        if (useContext && !prevWord.empty()) {
-            auto ctx = lookupContext(prevWord, it.word);
-            if (ctx.has_value()) {
-                ranked.push_back(
-                    {std::move(it), 1, ctx->count, ctx->lastUsedSeq});
+        if (biBucket) {
+            auto ctx = biBucket->find(it.word);
+            if (ctx != biBucket->end()) {
+                ranked.push_back({std::move(it), 1, ctx->second.count,
+                                  ctx->second.lastUsedSeq});
                 continue;
             }
         }
-        const std::string &lookupCode = code.empty() ? it.code : code;
-        auto found = lookup(lookupCode, it.word);
-        if (found.has_value()) {
-            ranked.push_back(
-                {std::move(it), 2, found->count, found->lastUsedSeq});
-        } else if (it.flagPriority == 1) {
+        if (uniBucket) {
+            auto found = uniBucket->find(it.word);
+            if (found != uniBucket->end()) {
+                ranked.push_back({std::move(it), 2, found->second.count,
+                                  found->second.lastUsedSeq});
+                continue;
+            }
+        } else if (!it.code.empty()) {
+            auto found = lookup(it.code, it.word);
+            if (found.has_value()) {
+                ranked.push_back(
+                    {std::move(it), 2, found->count, found->lastUsedSeq});
+                continue;
+            }
+        }
+        if (it.flagPriority == 1) {
             ranked.push_back({std::move(it), 3, 0, 0});
         } else {
             ranked.push_back({std::move(it), 4, 0, 0});

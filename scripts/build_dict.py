@@ -220,6 +220,31 @@ def reorder_by_orig_ranks(
     return out, reordered_codes
 
 
+def is_verified_phrase_slice(
+    code: str, word: str, all_phrases: dict[str, list[str]]
+) -> bool:
+    """Return True iff (code, word) is strictly redundant with a phrase-prefix dynamic lookup."""
+    if len(word) != 1 or len(code) < 4:
+        return False
+    last = code[-1]
+    if last not in "123456789":
+        return False
+    d = int(last)
+
+    candidates = [code[:-1]]
+    if len(code) >= 5:
+        if code.startswith("\\") and code[-2] == "\\":
+            candidates.append(code[:-2])
+        elif (not code.startswith("\\")) and code[-2] == "`":
+            candidates.append(code[:-2])
+
+    for prefix in candidates:
+        for pw in all_phrases.get(prefix, ()):
+            if 1 <= d <= len(pw) and pw[d - 1] == word:
+                return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -231,6 +256,11 @@ def main():
         "--restore-order-from-git",
         metavar="REV",
         help="Restore per-code EZ75 frequency order from <REV>:ez75-ov-ori.main.dict.",
+    )
+    parser.add_argument(
+        "--keep-phrase-slices",
+        action="store_true",
+        help="Keep static phrase-slice entries instead of stripping verified redundant slices.",
     )
     args = parser.parse_args()
 
@@ -244,6 +274,12 @@ def main():
             f"Loaded {len(orig_ranks):,} original rank entries from {args.restore_order_from_git}:ez75-ov-ori.main.dict"
         )
 
+    all_phrases: dict[str, list[str]] = collections.defaultdict(list)
+    if not args.keep_phrase_slices:
+        for code, word in entries:
+            if len(word) >= 2:
+                all_phrases[code].append(word)
+
     removed_counts = collections.Counter()
     removed_samples = collections.defaultdict(list)
     cleaned_source = []
@@ -254,6 +290,9 @@ def main():
 
     for code, word in entries:
         reason = classify_noise(word)
+        if reason is None and not args.keep_phrase_slices:
+            if is_verified_phrase_slice(code, word, all_phrases):
+                reason = "phrase_slice"
         if reason is not None:
             removed_counts[reason] += 1
             if len(removed_samples[reason]) < 5:
@@ -275,8 +314,8 @@ def main():
             valid_for_dict.append(pair)
 
     total_removed = sum(removed_counts.values())
-    print(f"\nRemoved noise/outdated entries: {total_removed:,}")
-    for reason in ("pua", "quoted", "old_tech", "old_county", "old_city"):
+    print(f"\nRemoved noise/outdated/redundant entries: {total_removed:,}")
+    for reason in ("pua", "quoted", "old_tech", "old_county", "old_city", "phrase_slice"):
         cnt = removed_counts[reason]
         print(f"  - {reason}: {cnt:,} (sample: {removed_samples[reason][:3]})")
     print(f"Retained in cleaned source: {len(cleaned_source):,}")
