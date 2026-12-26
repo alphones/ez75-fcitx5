@@ -46,6 +46,7 @@ public:
 
 private:
     void updatePreedit();
+    bool shouldShowRadicalHint() const;
     void updateRadicalHint();
     bool showCandidates(bool updateHint = false);
     void selectCandidate(int idx);

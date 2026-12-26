@@ -149,11 +149,30 @@ void EzState::updatePreedit() {
     ic_->updatePreedit();
 }
 
+bool EzState::shouldShowRadicalHint() const {
+    switch (*engine_->config().radicalHintMode) {
+    case EzRadicalHintMode::Off:
+        return false;
+    case EzRadicalHintMode::ReverseLookup:
+        return code_.size() > 1 && code_[0] == '\\';
+    case EzRadicalHintMode::Always:
+        return true;
+    }
+    return false;
+}
+
 void EzState::updateRadicalHint() {
-    if (mode_ != EzMode::SHOWING || !*engine_->config().showRadicalHint) {
+    if (mode_ != EzMode::SHOWING) {
         return;
     }
     auto &inputPanel = ic_->inputPanel();
+    if (!shouldShowRadicalHint()) {
+        if (!inputPanel.auxDown().empty()) {
+            inputPanel.setAuxDown(Text());
+            ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
+        }
+        return;
+    }
     auto cl = inputPanel.candidateList();
     if (!cl || cl->size() <= 0) {
         if (!inputPanel.auxDown().empty()) {
@@ -259,7 +278,7 @@ bool EzState::showCandidates(bool updateHint) {
         selectionKeys.begin(),
         selectionKeys.begin() + std::min<size_t>(pageSize, selectionKeys.size()));
 
-    bool showRadical = *engine_->config().showRadicalHint;
+    bool showRadical = shouldShowRadicalHint();
 
     auto candidateList = std::make_unique<CommonCandidateList>();
     for (const auto &m : matches) {
@@ -268,14 +287,6 @@ bool EzState::showCandidates(bool updateHint) {
         if (m.code != code_) {
             text.append(" ");
             text.append(m.code);
-        }
-        if (showRadical && isBackslashLookup && utf8CharCount(m.word) == 1) {
-            std::string radCode = engine_->lookupCharCode(m.word);
-            if (!radCode.empty()) {
-                text.append(" [");
-                text.append(radCode);
-                text.append("]");
-            }
         }
         candidateList->append<EzCandidateWord>(engine_, code_, text, m.word);
     }

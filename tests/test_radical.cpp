@@ -60,11 +60,12 @@ void testFormatRadicalHint() {
         return it == table.end() ? std::string{} : it->second;
     };
 
-    assert(formatRadicalHint("電腦", lookup) == "字根：電(6' 雨Ｌ) 腦(bw 月田)");
-    assert(formatRadicalHint("AI電腦", lookup) == "字根：電(6' 雨Ｌ) 腦(bw 月田)");
+    assert(formatRadicalHint("電", lookup) == "雨Ｌ 6'");
+    assert(formatRadicalHint("AI電", lookup) == "雨Ｌ 6'");
+    assert(formatRadicalHint("電腦", lookup) == "電6' 腦bw");
+    assert(formatRadicalHint("AI電腦", lookup) == "電6' 腦bw");
     // Truncates to maxChars=4
-    assert(formatRadicalHint("人工智慧機", lookup, 4) ==
-           "字根：人(o 人) 工(mm 一一) 智(,a ／日) 慧(jp 十心)");
+    assert(formatRadicalHint("人工智慧機", lookup, 4) == "人o 工mm 智,a 慧jp");
     // Ignores backslash-prefixed codes
     assert(formatRadicalHint("的", lookup).empty());
     // Empty when nothing found

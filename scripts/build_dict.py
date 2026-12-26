@@ -245,6 +245,16 @@ def is_verified_phrase_slice(
     return False
 
 
+def is_orphan_phrase_slice(code: str, word: str) -> bool:
+    """Return True for leftover len 4-6 digit-ending 1-char phrase slices,
+    excluding '/' stroke/radical codes and out-of-KeyCode entries."""
+    if len(word) != 1 or len(code) < 4:
+        return False
+    if code.startswith("/") or any(ch not in KEYCODE_SET for ch in code):
+        return False
+    return code[-1] in "123456789"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -293,6 +303,9 @@ def main():
         if reason is None and not args.keep_phrase_slices:
             if is_verified_phrase_slice(code, word, all_phrases):
                 reason = "phrase_slice"
+        if reason is None and not args.keep_phrase_slices:
+            if is_orphan_phrase_slice(code, word):
+                reason = "orphan_slice"
         if reason is not None:
             removed_counts[reason] += 1
             if len(removed_samples[reason]) < 5:
@@ -315,7 +328,7 @@ def main():
 
     total_removed = sum(removed_counts.values())
     print(f"\nRemoved noise/outdated/redundant entries: {total_removed:,}")
-    for reason in ("pua", "quoted", "old_tech", "old_county", "old_city", "phrase_slice"):
+    for reason in ("pua", "quoted", "old_tech", "old_county", "old_city", "phrase_slice", "orphan_slice"):
         cnt = removed_counts[reason]
         print(f"  - {reason}: {cnt:,} (sample: {removed_samples[reason][:3]})")
     print(f"Retained in cleaned source: {len(cleaned_source):,}")

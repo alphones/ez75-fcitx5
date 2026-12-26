@@ -269,13 +269,12 @@ std::string formatRadicalHint(
         return {};
     }
 
-    std::string hint;
+    std::vector<std::pair<std::string, std::string>> pairs;
     size_t pos = 0;
-    size_t shown = 0;
     uint32_t cp = 0;
     size_t charLen = 0;
 
-    while (pos < word.size() && shown < maxChars) {
+    while (pos < word.size() && pairs.size() < maxChars) {
         if (!decodeNextUtf8(word, pos, cp, charLen)) {
             break;
         }
@@ -290,23 +289,28 @@ std::string formatRadicalHint(
             continue;
         }
 
-        if (hint.empty()) {
-            hint = "字根：";
-        } else {
-            hint.push_back(' ');
-        }
-        hint += ch;
-        hint.push_back('(');
-        hint += code;
-        std::string radicals = codeToRadicals(code);
-        if (!radicals.empty()) {
-            hint.push_back(' ');
-            hint += radicals;
-        }
-        hint.push_back(')');
-        ++shown;
+        pairs.emplace_back(std::move(ch), std::move(code));
     }
 
+    if (pairs.empty()) {
+        return {};
+    }
+    if (pairs.size() == 1) {
+        std::string radicals = codeToRadicals(pairs[0].second);
+        if (!radicals.empty()) {
+            return radicals + " " + pairs[0].second;
+        }
+        return pairs[0].second;
+    }
+
+    std::string hint;
+    for (size_t i = 0; i < pairs.size(); ++i) {
+        if (i > 0) {
+            hint.push_back(' ');
+        }
+        hint += pairs[i].first;
+        hint += pairs[i].second;
+    }
     return hint;
 }
 

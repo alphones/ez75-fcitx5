@@ -8,6 +8,7 @@
 namespace fcitx {
 
 FCITX_CONFIG_ENUM(EzLearningMode, Off, MRU, Frequency)
+FCITX_CONFIG_ENUM(EzRadicalHintMode, Off, ReverseLookup, Always)
 
 FCITX_CONFIGURATION(
     EzConfig,
@@ -30,8 +31,8 @@ FCITX_CONFIGURATION(
         IntConstrain(2, 5)};
     Option<bool> tempEnglishMode{
         this, "TempEnglishMode", "大寫字母啟動臨時英文混打模式", true};
-    Option<bool> showRadicalHint{
-        this, "ShowRadicalHint", "選字時顯示字根反查提示", true};);
+    Option<EzRadicalHintMode> radicalHintMode{
+        this, "RadicalHintMode", "字根反查提示模式", EzRadicalHintMode::Off};);
 
 } // namespace fcitx
 
