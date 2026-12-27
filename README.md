@@ -24,6 +24,14 @@ sudo ./deploy.sh
 
 安裝完成後，在 fcitx5 設定中新增「輕鬆輸入法2027」即可使用。
 
+### 移除安裝
+
+```bash
+sudo ./uninstall.sh
+```
+
+移除後會保留個人學詞資料（`~/.local/share/fcitx5/table/`）。
+
 > 📘 **完整教學與設定圖解**：請參閱 [docs/USER_GUIDE.md](docs/USER_GUIDE.md)（含鍵盤字根總覽、取碼規則、10 項設定面板說明、左 Shift 切換與放大候選字體教學）。
 
 ## 目錄結構
@@ -31,6 +39,7 @@ sudo ./deploy.sh
 ```
 ├── CMakeLists.txt          # CMake 建置設定
 ├── deploy.sh               # 安裝腳本
+├── uninstall.sh            # 移除腳本
 ├── ez75.conf               # 輸入法設定
 ├── ez75table.conf          # addon 設定
 ├── ez75table.so            # 輸入法 engine plugin（編譯產物）
@@ -40,7 +49,8 @@ sudo ./deploy.sh
 ├── ez75-modern-extra.txt   # 台灣現代詞彙、現行行政區與標點補充表
 ├── scripts/
 │   ├── build_dict.py       # 清理雜訊、自動產碼並編譯 main.dict
-│   └── build_zhuyin_dict.py # 由 libchewing3 產生單字注音反查字典
+│   ├── build_zhuyin_dict.py # 由 libchewing3 產生單字注音反查字典
+│   └── package_release.sh  # 打包精簡版 .tar.gz 發佈壓縮包與 SHA256 校驗檔
 ├── icons/                  # 輸入法圖示
 ├── src/                    # 原始碼 (C++)
 │   ├── ezconfig.h          # fcitx5 設定定義
@@ -77,6 +87,27 @@ cp build/ez75table.so .
 
 ```bash
 python3 scripts/build_dict.py
+```
+
+## 打包發佈檔
+
+執行打包腳本可產出只包含執行期必要檔案與文件（排除影片與開發中繼檔）的 `.tar.gz` 壓縮包與 `.sha256` 校驗檔，輸出位置為 `dist/`：
+
+```bash
+# 預設讀取 CMakeLists.txt 的版本編號（例如 dist/ez75-fcitx5-v1.0.0-linux-x86_64.tar.gz）
+./scripts/package_release.sh
+
+# 或自訂版本編號
+./scripts/package_release.sh 2027.1.0
+```
+
+下載發佈檔的用戶可用以下指令校驗並安裝：
+
+```bash
+sha256sum -c ez75-fcitx5-v1.0.0-linux-x86_64.tar.gz.sha256
+tar -xzf ez75-fcitx5-v1.0.0-linux-x86_64.tar.gz
+cd ez75-fcitx5-v1.0.0-linux-x86_64
+sudo ./deploy.sh
 ```
 
 ## License
