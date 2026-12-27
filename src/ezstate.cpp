@@ -124,7 +124,8 @@ void EzState::updatePreedit() {
         ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
         return;
     }
-    if (mode_ == EzMode::CODING && !code_.empty()) {
+    if ((mode_ == EzMode::CODING || mode_ == EzMode::SHOWING) &&
+        !code_.empty()) {
         std::string hintText =
             (code_.size() > 1 && code_[0] == '\\')
                 ? codeToZhuyin(code_)
@@ -136,7 +137,7 @@ void EzState::updatePreedit() {
         } else {
             inputPanel.setPreedit(preedit);
         }
-        if (*engine_->config().livePreview) {
+        if (mode_ == EzMode::CODING && *engine_->config().livePreview) {
             if (!showCandidates()) {
                 inputPanel.setCandidateList(nullptr);
                 ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -527,7 +528,9 @@ void EzState::keyEvent(KeyEvent &event) {
         if (mode_ == EzMode::CODING) {
             if (showCandidates(true)) {
                 mode_ = EzMode::SHOWING;
-                updatePreedit();
+                // Keep preedit visible during SHOWING mode so clients (e.g.
+                // Gemini in Chrome side panel) do not reset composition when
+                // preedit is cleared before committing a candidate.
             } else if (*engine_->config().showNoMatchHint) {
                 ic_->inputPanel().setAuxDown(Text("無符合字詞"));
                 ic_->updateUserInterface(UserInterfaceComponent::InputPanel);
