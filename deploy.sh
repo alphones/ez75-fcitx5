@@ -39,6 +39,8 @@ cp "$DIR/ez75table.conf" $PKGDATADIR/addon/
 cp "$DIR/ez75.conf" $PKGDATADIR/inputmethod/
 cp "$DIR/ez75-ov-ori.main.dict" $TABLEDIR/
 [ -f "$DIR/ez75-zhuyin.dict" ] && cp "$DIR/ez75-zhuyin.dict" $TABLEDIR/
+[ -f "$DIR/ezphrase.txt" ] && cp "$DIR/ezphrase.txt" $TABLEDIR/
+[ -f "$DIR/DICT_NOTICE.md" ] && cp "$DIR/DICT_NOTICE.md" $TABLEDIR/
 
 # Install icons
 ICONDIR=/usr/share/icons/hicolor

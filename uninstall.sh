@@ -26,6 +26,8 @@ rm -f "$PKGDATADIR/addon/ez75table.conf"
 rm -f "$PKGDATADIR/inputmethod/ez75.conf"
 rm -f "$TABLEDIR/ez75-ov-ori.main.dict"
 rm -f "$TABLEDIR/ez75-zhuyin.dict"
+rm -f "$TABLEDIR/ezphrase.txt"
+rm -f "$TABLEDIR/DICT_NOTICE.md"
 
 # Remove icons
 ICONDIR=/usr/share/icons/hicolor

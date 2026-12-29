@@ -37,6 +37,8 @@ REQUIRED_FILES=(
     "ez75-ov-ori.main.dict"
     "ez75-zhuyin.dict"
     "LICENSE"
+    "ezphrase.txt"
+    "DICT_NOTICE.md"
     "README.md"
     "docs/USER_GUIDE.md"
 )
@@ -77,6 +79,8 @@ cp "$ROOT_DIR/deploy.sh" \
    "$ROOT_DIR/ez75-zhuyin.dict" \
    "$ROOT_DIR/README.md" \
    "$ROOT_DIR/LICENSE" \
+   "$ROOT_DIR/ezphrase.txt" \
+   "$ROOT_DIR/DICT_NOTICE.md" \
    "$PKG_DIR/"
 
 cp "$ROOT_DIR/docs/USER_GUIDE.md" "$PKG_DIR/docs/"

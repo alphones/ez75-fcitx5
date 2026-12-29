@@ -6,7 +6,7 @@
 
 ## 1. 專案概況與目前狀態
 
-- **Repository**：`https://github.com/alphones/ez75-fcitx5`（private）
+- **Repository**：`https://github.com/alphones/ez75-fcitx5`（public）
 - **目前分支**：僅保留 `main`（舊分支 `ez75-2017-phrase` 與 `master` 已合併並刪除）
 - **基準 Commit**：`24d5f02`（`Add 1080p promo and tutorial videos and generator scripts`）
 - **顯示名稱**：**輕鬆輸入法2027**（`ez75.conf` / `ez75table.conf`；內部 ID 固定保留 `ez75` / `ez75table`，請勿更改以免破壞既有使用者設定與學詞路徑）

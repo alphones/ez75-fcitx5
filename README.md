@@ -112,4 +112,8 @@ sudo ./deploy.sh
 
 ## License
 
-GNU General Public License v3.0
+- **程式碼、腳本與文件**：GNU General Public License v3.0（詳見 [LICENSE](LICENSE)）
+- **輕鬆輸入法詞庫**（`ez75-merged.txt.gz`、`ez75-ov-ori.main.dict`）：依《輕鬆資訊「輕鬆輸入法大詞庫」公眾授權書》v1.0（原封不動收錄於 [ezphrase.txt](ezphrase.txt)）及 GNU GPL v2 或更新版本（GPL v3.0）授權使用與散布。詞庫來源、修改日期與詳細變更紀錄請參閱 [DICT_NOTICE.md](DICT_NOTICE.md)。
+- **獨立附加檔案**：
+  - `ez75-modern-extra.txt`：本專案新增之現代詞彙與標點補充表（GPL v3.0）
+  - `ez75-zhuyin.dict`：由 `libchewing3` 產生之單字注音反查字典（獨立來源）
