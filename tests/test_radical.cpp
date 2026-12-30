@@ -6,14 +6,14 @@
 #include <string>
 #include <unordered_map>
 
-using fcitx::codeToRadicals;
-using fcitx::codeToZhuyin;
-using fcitx::formatRadicalHint;
-using fcitx::isTempEnglishChar;
-using fcitx::isTempEnglishTrigger;
-using fcitx::phraseSlicePrefixes;
-using fcitx::radicalForCode;
-using fcitx::utf8CharAt;
+using ez75::codeToRadicals;
+using ez75::codeToZhuyin;
+using ez75::formatRadicalHint;
+using ez75::isTempEnglishChar;
+using ez75::isTempEnglishTrigger;
+using ez75::phraseSlicePrefixes;
+using ez75::radicalForCode;
+using ez75::utf8CharAt;
 
 namespace {
 

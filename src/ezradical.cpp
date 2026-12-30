@@ -1,6 +1,6 @@
 #include "ezradical.h"
 
-namespace fcitx {
+namespace ez75 {
 
 namespace {
 
@@ -314,4 +314,4 @@ std::string formatRadicalHint(
     return hint;
 }
 
-} // namespace fcitx
+} // namespace ez75

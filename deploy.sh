@@ -23,24 +23,35 @@ fi
 PKGDATADIR=/usr/share/fcitx5
 TABLEDIR=$PKGDATADIR/table
 
-# Backup old files if they exist
+# Backup old files (including retired v1.0 artifacts) if they exist
 BACKUP=$DIR/backup
 mkdir -p "$BACKUP"
-[ -f $LIBDIR/ez75table.so ] && mv $LIBDIR/ez75table.so $BACKUP/
-[ -f $PKGDATADIR/addon/ez75table.conf ] && mv $PKGDATADIR/addon/ez75table.conf $BACKUP/
-[ -f $PKGDATADIR/inputmethod/ez75.conf ] && mv $PKGDATADIR/inputmethod/ez75.conf $BACKUP/
-[ -f $TABLEDIR/ez75-ov-ori.main.dict ] && mv $TABLEDIR/ez75-ov-ori.main.dict $BACKUP/
-[ -f $TABLEDIR/ez75-zhuyin.dict ] && mv $TABLEDIR/ez75-zhuyin.dict $BACKUP/
+for f in \
+    "$LIBDIR/ez75table.so" \
+    "$PKGDATADIR/addon/ez75table.conf" \
+    "$PKGDATADIR/inputmethod/ez75.conf" \
+    "$TABLEDIR/ez75-main.ezdict" \
+    "$TABLEDIR/ez75-zhuyin.ezdict" \
+    "$TABLEDIR/ez75-lm.ezlm" \
+    "$TABLEDIR/ez75-synth.ezdict" \
+    "$TABLEDIR/ez75-ov-ori.main.dict" \
+    "$TABLEDIR/ez75-zhuyin.dict" \
+    "$TABLEDIR/DICT_NOTICE.md"; do
+    if [ -f "$f" ]; then
+        mv "$f" "$BACKUP/"
+    fi
+done
 
 mkdir -p "$PKGDATADIR/addon" "$PKGDATADIR/inputmethod" "$TABLEDIR"
 
-cp "$DIR/ez75table.so" $LIBDIR/
-cp "$DIR/ez75table.conf" $PKGDATADIR/addon/
-cp "$DIR/ez75.conf" $PKGDATADIR/inputmethod/
-cp "$DIR/ez75-ov-ori.main.dict" $TABLEDIR/
-[ -f "$DIR/ez75-zhuyin.dict" ] && cp "$DIR/ez75-zhuyin.dict" $TABLEDIR/
-[ -f "$DIR/ezphrase.txt" ] && cp "$DIR/ezphrase.txt" $TABLEDIR/
-[ -f "$DIR/DICT_NOTICE.md" ] && cp "$DIR/DICT_NOTICE.md" $TABLEDIR/
+cp "$DIR/ez75table.so" "$LIBDIR/"
+cp "$DIR/ez75table.conf" "$PKGDATADIR/addon/"
+cp "$DIR/ez75.conf" "$PKGDATADIR/inputmethod/"
+cp "$DIR/ez75-main.ezdict" "$TABLEDIR/"
+[ -f "$DIR/ez75-zhuyin.ezdict" ] && cp "$DIR/ez75-zhuyin.ezdict" "$TABLEDIR/"
+[ -f "$DIR/ez75-lm.ezlm" ] && cp "$DIR/ez75-lm.ezlm" "$TABLEDIR/"
+[ -f "$DIR/ezphrase.txt" ] && cp "$DIR/ezphrase.txt" "$TABLEDIR/"
+[ -f "$DIR/NOTICE.md" ] && cp "$DIR/NOTICE.md" "$TABLEDIR/"
 
 # Install icons
 ICONDIR=/usr/share/icons/hicolor

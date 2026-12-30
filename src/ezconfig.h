@@ -9,9 +9,13 @@ namespace fcitx {
 
 FCITX_CONFIG_ENUM(EzLearningMode, Off, MRU, Frequency)
 FCITX_CONFIG_ENUM(EzRadicalHintMode, Off, ReverseLookup, Always)
+FCITX_CONFIG_ENUM(EzSentenceMode, Off, ContinuousStream)
 
 FCITX_CONFIGURATION(
     EzConfig,
+    Option<EzSentenceMode> sentenceMode{
+        this, "SentenceMode", "輸入模式",
+        EzSentenceMode::ContinuousStream};
     Option<int, IntConstrain> pageSize{
         this, "PageSize", "每頁候選字數", 10, IntConstrain(3, 10)};
     Option<bool> commitOnNextCode{

@@ -33,6 +33,8 @@
 | `031a2ac` | **Phase 4 優化**：移除 488,304 筆冗餘靜態以詞定字條目並改為動態 fallback；CMake 預設 `Release` + hidden visibility + strip；兩層零配置學詞雜湊表（上限 10k unigram / 20k bigram）；延遲載入 `ez75-zhuyin.dict`；單次合併 UI 重繪；測試目標加 `-UNDEBUG` |
 | `c9bd283` | 精準移除 179 筆孤兒 `len 4–6` 尾碼切字（保留 27 筆 `len=3` 符號碼與 2,338 筆 `/` 筆劃碼）；`ShowRadicalHint` 改為 `RadicalHintMode` 三段選單且預設 `Off`；移除 `\` 單字內嵌 `[code]` 並精簡底部提示格式（單字 `雨Ｌ 6'`、詞組 `電6' 腦bw`） |
 | `24d5f02` | 新增兩支 1080p 繁中影片（`videos/ez75-2027-promo.mp4`、`videos/ez75-2027-tutorial.mp4`）與純 Python + Cairo/PIL + GStreamer 產生腳本 |
+| 2026-12-30 | 反向同步 `ez75-windows` `v1.0.1`：統一 `ezphrase.txt`（一字未改）、新增 `NOTICE.md`、`ez75-merged.txt.gz` 檔頭補 `#` 修改聲明、整合 `ez75-big5-extra.txt`（75 個台灣常見 Big5 缺字，含「喆」；主字典 `265,906` 筆／單漢字 `13,152`、注音字典 `37,565` 筆） |
+| 2026-12-31 | **v1.1.1 完整移植自 `ez75-windows`**：保留 `v1.0.1-classic` tag；改採純 C++17 `ez75::` 核心（`ezdict`/`ezlm`/`ezdecoder`/`ezengine_core` 支援 `initShared`）與 POSIX `mmap`（移除 LibIME / Boost 依賴）；統一合成 `ez75-main.ezdict` v2（`FULL_CODE_BIT` 隔離全碼長詞與經典縮寫）、`ez75-lm.ezlm`、`ez75-zhuyin.ezdict` v2；新增雙模式（`ContinuousStream` 預設 / `Off` 經典）、常駐橫排候選條、`Alt+1..5` 與 `Ctrl+,/./;/'` 安全修飾鍵攔截 |
 
 ---
 
@@ -62,8 +64,8 @@
 | :--- | :--- | :--- |
 | `ez75-merged.txt.gz` | 1.6 MB（265,967 筆） | 清理後的壓縮字典來源（保留原裝字頻順序） |
 | `ez75-modern-extra.txt` | 2.5 KB（155 詞 / 193 筆） | 台灣現代詞彙、現行行政區與標點補充表 |
-| `ez75-ov-ori.main.dict` | 4.6 MB（265,811 筆） | 編譯後主字典 |
-| `ez75-zhuyin.dict` | 546 KB（37,419 筆） | 單字 `\` 注音反查字典（覆蓋 13,068/13,077 輕鬆字） |
+| `ez75-ov-ori.main.dict` | 4.6 MB（265,906 筆） | 編譯後主字典（含 75 個 Big5 缺字增補，單漢字 `13,152`） |
+| `ez75-zhuyin.dict` | 550 KB（37,565 筆） | 單字 `\` 注音反查字典（含 75 個 Big5 缺字對照） |
 | `ez75table.so` | 232 KB（Linux x86_64 stripped） | Linux 版 Fcitx 5 engine module |
 | `scripts/build_dict.py` | Python 3 | 清理雜訊／孤兒切字、自動產碼並編譯 `main.dict` |
 | `scripts/build_zhuyin_dict.py` | Python 3 | 由 `libchewing3` 產生 `ez75-zhuyin.dict` |

@@ -24,9 +24,14 @@ TABLEDIR=$PKGDATADIR/table
 rm -f "$LIBDIR/ez75table.so"
 rm -f "$PKGDATADIR/addon/ez75table.conf"
 rm -f "$PKGDATADIR/inputmethod/ez75.conf"
+rm -f "$TABLEDIR/ez75-main.ezdict"
+rm -f "$TABLEDIR/ez75-zhuyin.ezdict"
+rm -f "$TABLEDIR/ez75-lm.ezlm"
+rm -f "$TABLEDIR/ez75-synth.ezdict"
 rm -f "$TABLEDIR/ez75-ov-ori.main.dict"
 rm -f "$TABLEDIR/ez75-zhuyin.dict"
 rm -f "$TABLEDIR/ezphrase.txt"
+rm -f "$TABLEDIR/NOTICE.md"
 rm -f "$TABLEDIR/DICT_NOTICE.md"
 
 # Remove icons
@@ -70,4 +75,4 @@ fi
 
 echo ""
 echo "Done! 輕鬆輸入法2027 has been removed."
-echo "Note: Personal learning data (~/.local/share/fcitx5/table/ez75-learning.tsv and ez75-ov-ori.user.dict) was preserved."
+echo "Note: Personal learning data (~/.local/share/fcitx5/table/ez75-learning.tsv) was preserved."

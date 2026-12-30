@@ -2,16 +2,16 @@
 #define EZENGINE_H
 
 #include "ezconfig.h"
+#include "ezdict.h"
+#include "ezengine_core.h"
 #include "ezlearning.h"
+#include "ezlm.h"
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
-#include <fcitx/instance.h>
 #include <fcitx/inputmethodengine.h>
-#include <fcitx-utils/key.h>
-#include <libime/table/tablebaseddictionary.h>
-#include <memory>
+#include <fcitx/instance.h>
+#include <cstdint>
 #include <string>
-#include <unordered_map>
 
 namespace fcitx {
 
@@ -19,7 +19,7 @@ class EzState;
 
 class EzEngine : public InputMethodEngine {
 public:
-    EzEngine(Instance *instance);
+    explicit EzEngine(Instance *instance);
     ~EzEngine() override;
 
     void keyEvent(const InputMethodEntry &entry, KeyEvent &keyEvent) override;
@@ -33,33 +33,32 @@ public:
     void save() override;
 
     Instance *instance() { return instance_; }
-    const libime::TableBasedDictionary *dictionary() const { return &dict_; }
-    const libime::TableBasedDictionary *zhuyinDictionary() const;
+    ez75::EzDictionary *mainDict() { return &mainEzDict_; }
+    const ez75::EzDictionary *zhuyinDict() const { return &zhuyinEzDict_; }
+    const ez75::EzLanguageModel *languageModel() const { return &lm_; }
+    ez75::EzLearningStore *learningStore() { return &learningStore_; }
     FactoryFor<EzState> &factory() { return factory_; }
     const EzConfig &config() const { return config_; }
-    const EzLearningStore &learningStore() const { return learningStore_; }
-    LearningOrder learningOrder() const;
-    std::string lookupCharCode(const std::string &singleChar) const;
-    void learnWord(const std::string &code, const std::string &word);
-    void recordCommittedWord(const std::string &code, const std::string &word,
-                             const std::string &prevWord,
-                             const std::vector<CommittedAtom> &recentAtoms);
+    uint64_t configVersion() const { return configVersion_; }
+
+    ez75::EzConfigData buildCoreConfig() const;
+    void ensureZhuyinLoaded() const;
+    bool flushLearningStore();
 
 private:
-    bool loadDictionary(const std::string &path);
+    std::string locateDataFile(const std::string &filename) const;
 
     Instance *instance_;
-    libime::TableBasedDictionary dict_;
-    mutable libime::TableBasedDictionary zhuyinDict_;
+    ez75::EzDictionary mainEzDict_;
+    mutable ez75::EzDictionary zhuyinEzDict_;
     std::string zhuyinDictPath_;
     mutable bool zhuyinLoadAttempted_ = false;
-    mutable bool zhuyinLoaded_ = false;
+    ez75::EzLanguageModel lm_;
+    ez75::EzLearningStore learningStore_;
+    std::string learningPath_;
     FactoryFor<EzState> factory_;
     EzConfig config_;
-    EzLearningStore learningStore_;
-    std::string userDictPath_;
-    std::string learningPath_;
-    mutable std::unordered_map<std::string, std::string> reverseCache_;
+    uint64_t configVersion_ = 1;
 };
 
 class EzEngineFactory : public AddonFactory {

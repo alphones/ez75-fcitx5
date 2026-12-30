@@ -8,14 +8,14 @@
 #include <unordered_set>
 #include <vector>
 
-using fcitx::AutoPhraseEntry;
-using fcitx::buildEzPhraseCode;
-using fcitx::CandidateRankItem;
-using fcitx::CommittedAtom;
-using fcitx::EzLearningStore;
-using fcitx::isPureCJK;
-using fcitx::LearningOrder;
-using fcitx::utf8CharCount;
+using ez75::AutoPhraseEntry;
+using ez75::buildEzPhraseCode;
+using ez75::CandidateRankItem;
+using ez75::CommittedAtom;
+using ez75::EzLearningStore;
+using ez75::isPureCJK;
+using ez75::LearningOrder;
+using ez75::utf8CharCount;
 
 namespace {
 

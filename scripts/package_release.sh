@@ -34,11 +34,12 @@ REQUIRED_FILES=(
     "ez75table.so"
     "ez75table.conf"
     "ez75.conf"
-    "ez75-ov-ori.main.dict"
-    "ez75-zhuyin.dict"
+    "ez75-main.ezdict"
+    "ez75-zhuyin.ezdict"
+    "ez75-lm.ezlm"
     "LICENSE"
     "ezphrase.txt"
-    "DICT_NOTICE.md"
+    "NOTICE.md"
     "README.md"
     "docs/USER_GUIDE.md"
 )
@@ -75,12 +76,13 @@ cp "$ROOT_DIR/deploy.sh" \
    "$ROOT_DIR/ez75table.so" \
    "$ROOT_DIR/ez75table.conf" \
    "$ROOT_DIR/ez75.conf" \
-   "$ROOT_DIR/ez75-ov-ori.main.dict" \
-   "$ROOT_DIR/ez75-zhuyin.dict" \
+   "$ROOT_DIR/ez75-main.ezdict" \
+   "$ROOT_DIR/ez75-zhuyin.ezdict" \
+   "$ROOT_DIR/ez75-lm.ezlm" \
    "$ROOT_DIR/README.md" \
    "$ROOT_DIR/LICENSE" \
    "$ROOT_DIR/ezphrase.txt" \
-   "$ROOT_DIR/DICT_NOTICE.md" \
+   "$ROOT_DIR/NOTICE.md" \
    "$PKG_DIR/"
 
 cp "$ROOT_DIR/docs/USER_GUIDE.md" "$PKG_DIR/docs/"

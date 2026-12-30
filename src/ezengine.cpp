@@ -5,20 +5,26 @@
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/standardpath.h>
 #include <fcitx-utils/stringutils.h>
-#include <fcitx-utils/utf8.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
-#include <fcitx/inputpanel.h>
 
 namespace fcitx {
 
 namespace {
 
 constexpr char kConfigPath[] = "conf/ez75table.conf";
-constexpr size_t kLearningFlushThreshold = 20;
 
 } // namespace
+
+std::string EzEngine::locateDataFile(const std::string &filename) const {
+    auto rel = stringutils::joinPath("table", filename);
+    auto located = StandardPath::global().locate(StandardPath::Type::PkgData, rel);
+    if (!located.empty()) {
+        return located;
+    }
+    return stringutils::joinPath(FCITX_INSTALL_PKGDATADIR, rel);
+}
 
 EzEngine::EzEngine(Instance *instance)
     : instance_(instance)
@@ -26,37 +32,28 @@ EzEngine::EzEngine(Instance *instance)
     instance_->inputContextManager().registerProperty("ez75State", &factory_);
     reloadConfig();
 
-    auto dictPath = stringutils::joinPath(
-        FCITX_INSTALL_PKGDATADIR, "table", "ez75-ov-ori.main.dict");
-    if (!loadDictionary(dictPath)) {
-        FCITX_ERROR() << "Failed to load dictionary: " << dictPath;
+    const std::string mainDictPath = locateDataFile("ez75-main.ezdict");
+    if (!mainEzDict_.open(mainDictPath)) {
+        FCITX_ERROR() << "Failed to load main dictionary: " << mainDictPath;
     }
 
-    zhuyinDictPath_ = stringutils::joinPath(
-        FCITX_INSTALL_PKGDATADIR, "table", "ez75-zhuyin.dict");
+    zhuyinDictPath_ = locateDataFile("ez75-zhuyin.ezdict");
+
+    const std::string lmPath = locateDataFile("ez75-lm.ezlm");
+    if (!lm_.open(lmPath)) {
+        FCITX_WARN() << "Failed to load language model (sentence mode degraded): "
+                     << lmPath;
+    }
 
     auto userTableDir = stringutils::joinPath(
         StandardPath::global().userDirectory(StandardPath::Type::PkgData),
         "table");
-    userDictPath_ = stringutils::joinPath(userTableDir, "ez75-ov-ori.user.dict");
-    if (fs::isreg(userDictPath_)) {
-        try {
-            dict_.loadUser(userDictPath_.c_str());
-        } catch (const std::exception &e) {
-            FCITX_WARN() << "Failed to load user dictionary " << userDictPath_
-                         << ": " << e.what();
-        }
-    }
-
     learningPath_ = stringutils::joinPath(userTableDir, "ez75-learning.tsv");
     if (!learningStore_.load(learningPath_)) {
         FCITX_WARN() << "Failed to load learning store: " << learningPath_;
     } else {
         for (const auto &ap : learningStore_.autoPhrases()) {
-            if (dict_.wordExists(ap.code, ap.phrase) ==
-                libime::PhraseFlag::Invalid) {
-                dict_.insert(ap.code, ap.phrase, libime::PhraseFlag::Auto);
-            }
+            mainEzDict_.insertAutoPhrase(ap.code, ap.phrase);
         }
     }
 }
@@ -67,110 +64,89 @@ EzEngine::~EzEngine() {
 
 void EzEngine::reloadConfig() {
     readAsIni(config_, kConfigPath);
+    ++configVersion_;
 }
 
 void EzEngine::setConfig(const RawConfig &config) {
     config_.load(config, true);
     safeSaveAsIni(config_, kConfigPath);
+    ++configVersion_;
 }
 
 void EzEngine::save() {
-    if (!learningPath_.empty() && learningStore_.isDirty()) {
-        if (!learningStore_.save(learningPath_)) {
-            FCITX_WARN() << "Failed to save learning store: " << learningPath_;
-        }
-    }
+    (void)flushLearningStore();
 }
 
-LearningOrder EzEngine::learningOrder() const {
-    switch (*config_.learningMode) {
-    case EzLearningMode::Off:
-        return LearningOrder::Off;
-    case EzLearningMode::Frequency:
-        return LearningOrder::Frequency;
-    case EzLearningMode::MRU:
-    default:
-        return LearningOrder::MRU;
+bool EzEngine::flushLearningStore() {
+    if (learningPath_.empty() || !learningStore_.isDirty()) {
+        return true;
     }
-}
-
-const libime::TableBasedDictionary *EzEngine::zhuyinDictionary() const {
-    if (!zhuyinLoadAttempted_) {
-        zhuyinLoadAttempted_ = true;
-        if (fs::isreg(zhuyinDictPath_)) {
-            try {
-                zhuyinDict_.load(zhuyinDictPath_.c_str(),
-                                 libime::TableFormat::Binary);
-                zhuyinLoaded_ = true;
-            } catch (const std::exception &e) {
-                FCITX_WARN() << "Failed to load zhuyin dictionary "
-                             << zhuyinDictPath_ << ": " << e.what();
-            }
-        }
-    }
-    return zhuyinLoaded_ ? &zhuyinDict_ : nullptr;
-}
-
-std::string EzEngine::lookupCharCode(const std::string &singleChar) const {
-    if (singleChar.empty()) {
-        return {};
-    }
-    auto it = reverseCache_.find(singleChar);
-    if (it != reverseCache_.end()) {
-        return it->second;
-    }
-    std::string code =
-        dict_.reverseLookup(singleChar, libime::PhraseFlag::None);
-    if (code.empty() || code[0] == '\\' || code.size() > 4) {
-        code.clear();
-    }
-    reverseCache_.emplace(singleChar, code);
-    return code;
-}
-
-bool EzEngine::loadDictionary(const std::string &path) {
-    try {
-        dict_.load(path.c_str(), libime::TableFormat::Binary);
-    } catch (const std::exception &e) {
-        FCITX_ERROR() << "Error loading dictionary " << path << ": "
-                      << e.what();
+    if (!learningStore_.save(learningPath_)) {
+        FCITX_WARN() << "Failed to save learning store: " << learningPath_;
         return false;
     }
-
     return true;
 }
 
-void EzEngine::learnWord(const std::string &code, const std::string &word) {
-    recordCommittedWord(code, word, "", {});
-}
-
-void EzEngine::recordCommittedWord(
-    const std::string &code, const std::string &word,
-    const std::string &prevWord,
-    const std::vector<CommittedAtom> &recentAtoms) {
-    if (*config_.learningMode != EzLearningMode::Off) {
-        learningStore_.recordSelection(code, word);
-        if (*config_.contextRanking && !prevWord.empty() &&
-            isPureCJK(prevWord) && isPureCJK(word)) {
-            learningStore_.recordContext(prevWord, word);
+void EzEngine::ensureZhuyinLoaded() const {
+    if (!zhuyinLoadAttempted_) {
+        zhuyinLoadAttempted_ = true;
+        if (!zhuyinDictPath_.empty() && fs::isreg(zhuyinDictPath_)) {
+            if (!zhuyinEzDict_.open(zhuyinDictPath_)) {
+                FCITX_WARN() << "Failed to load zhuyin dictionary: "
+                             << zhuyinDictPath_;
+            }
         }
-    }
-    if (*config_.autoPhrase && recentAtoms.size() >= 2) {
-        auto learned = learningStore_.observeConsecutiveAtoms(
-            recentAtoms, *config_.autoPhraseThreshold,
-            [this](const std::string &c, const std::string &p) {
-                return dict_.wordExists(c, p) != libime::PhraseFlag::Invalid;
-            });
-        for (const auto &ap : learned) {
-            dict_.insert(ap.code, ap.phrase, libime::PhraseFlag::Auto);
-        }
-    }
-    if (learningStore_.shouldFlush(kLearningFlushThreshold)) {
-        save();
     }
 }
 
-void EzEngine::keyEvent(const InputMethodEntry &entry, KeyEvent &keyEvent) {
+ez75::EzConfigData EzEngine::buildCoreConfig() const {
+    ez75::EzConfigData cfg;
+    cfg.pageSize = *config_.pageSize;
+    cfg.commitOnNextCode = *config_.commitOnNextCode;
+    switch (*config_.learningMode) {
+    case EzLearningMode::Off:
+        cfg.learningMode = ez75::LearningOrder::Off;
+        break;
+    case EzLearningMode::Frequency:
+        cfg.learningMode = ez75::LearningOrder::Frequency;
+        break;
+    case EzLearningMode::MRU:
+    default:
+        cfg.learningMode = ez75::LearningOrder::MRU;
+        break;
+    }
+    cfg.livePreview = *config_.livePreview;
+    cfg.showNoMatchHint = *config_.showNoMatchHint;
+    cfg.contextRanking = *config_.contextRanking;
+    cfg.autoPhrase = *config_.autoPhrase;
+    cfg.autoPhraseThreshold = *config_.autoPhraseThreshold;
+    cfg.tempEnglishMode = *config_.tempEnglishMode;
+    switch (*config_.radicalHintMode) {
+    case EzRadicalHintMode::ReverseLookup:
+        cfg.radicalHintMode = ez75::RadicalHintMode::ReverseLookup;
+        break;
+    case EzRadicalHintMode::Always:
+        cfg.radicalHintMode = ez75::RadicalHintMode::Always;
+        break;
+    case EzRadicalHintMode::Off:
+    default:
+        cfg.radicalHintMode = ez75::RadicalHintMode::Off;
+        break;
+    }
+    switch (*config_.sentenceMode) {
+    case EzSentenceMode::Off:
+        cfg.sentenceMode = ez75::SentenceMode::Off;
+        break;
+    case EzSentenceMode::ContinuousStream:
+    default:
+        cfg.sentenceMode = ez75::SentenceMode::ContinuousStream;
+        break;
+    }
+    return cfg;
+}
+
+void EzEngine::keyEvent(const InputMethodEntry &, KeyEvent &keyEvent) {
     if (keyEvent.isRelease() || keyEvent.key().isModifier()) {
         return;
     }
@@ -180,15 +156,14 @@ void EzEngine::keyEvent(const InputMethodEntry &entry, KeyEvent &keyEvent) {
     state->keyEvent(keyEvent);
 }
 
-void EzEngine::activate(const InputMethodEntry &entry, InputContextEvent &event) {
-}
+void EzEngine::activate(const InputMethodEntry &, InputContextEvent &) {}
 
-void EzEngine::deactivate(const InputMethodEntry &entry, InputContextEvent &event) {
+void EzEngine::deactivate(const InputMethodEntry &, InputContextEvent &event) {
     auto *state = event.inputContext()->propertyFor(&factory_);
     state->reset();
 }
 
-void EzEngine::reset(const InputMethodEntry &entry, InputContextEvent &event) {
+void EzEngine::reset(const InputMethodEntry &, InputContextEvent &event) {
     auto *state = event.inputContext()->propertyFor(&factory_);
     state->reset();
 }

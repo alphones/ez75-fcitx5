@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace fcitx {
+namespace ez75 {
 
 const char *radicalForCode(char c);
 std::string codeToRadicals(std::string_view code);
@@ -29,6 +29,6 @@ std::string formatRadicalHint(
         &lookupCharCode,
     size_t maxChars = 4);
 
-} // namespace fcitx
+} // namespace ez75
 
 #endif
